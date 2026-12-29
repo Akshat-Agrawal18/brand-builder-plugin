@@ -12,8 +12,8 @@ description: Review last week, write the next and queue it for approval. For "pl
 5. Write with `create-content`, reworked for each platform, never the same text everywhere.
 6. Times: what worked for them, else spread across the week in their timezone; never several in one hour.
 7. Media: use their uploads; make carousels, covers, graphic videos and clip edits with `studio` (free). If a post needs footage they lack, say what to film, one line each, or queue text. Ask before spending credits on generated media elsewhere.
-8. `queue_posts`, fix `rejected`, then send: how many, what the week is about, the approval link.
+8. `queue_posts`, fix `rejected`, then send: how many, what the week is about, the approval link. Queue X or anything else paid only if they chose it, and say what this week's will cost.
 
-Platforms handled through vidIQ instead: draft each with `vidiq_social_post_draft_create` and its `publishAt`, show them all, and call `vidiq_social_post_publish` only after their yes to what they saw (that schedules them).
+Platforms handled through vidIQ instead (free except X, see `start`): draft each with `vidiq_social_post_draft_create` and its `publishAt`, show them all, and call `vidiq_social_post_publish` only after their yes to what they saw (that schedules them).
 
 Never say something is scheduled or posted unless a tool result shows it.

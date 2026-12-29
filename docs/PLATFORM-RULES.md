@@ -1,6 +1,6 @@
 # What each platform allows (checked 29 December 2026)
 
-Read from official pages, some as stored copies from October to December 2026. Rules change; check again before a review.
+Read from official pages, some as stored copies from October to December 2026. Rules change; check again before a review. For prices, see [costs](COSTS.md).
 
 | Platform | Posts through this plugin | Results | Comments | Main limits |
 |---|---|---|---|---|

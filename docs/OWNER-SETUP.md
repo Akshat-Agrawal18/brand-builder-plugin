@@ -2,7 +2,9 @@
 
 Creating developer accounts, accepting platform terms and submitting reviews are yours to do. Menus change, so follow the platform's current screens.
 
-## 1. Put the server online
+**Free first.** On your own computer, register only LinkedIn, YouTube and Facebook (Bluesky and Reddit need nothing) and skip section 1. Instagram, Threads and TikTok need the server online, and X charges per post: see [costs](COSTS.md) before starting either.
+
+## 1. Put the server online (usually paid)
 
 Any host that runs the `server/Dockerfile`, gives an https address and keeps a disk at `/data`. An always-on server with a disk is usually a paid plan. Run one copy only. The image includes ffmpeg and the caption model's library; give it at least 2 CPU cores and 4 GB of memory, since rendering video is heavy.
 
@@ -16,7 +18,7 @@ Read and edit `/privacy`, `/terms` and `/data-deletion` (in `server/src/web/page
 
 For every platform below, the redirect address is `https://YOUR-ADDRESS/oauth/callback/<name>`.
 
-Suggested order: Bluesky (nothing to do), LinkedIn, YouTube, Instagram and Threads, Facebook, TikTok, X.
+Suggested order, free ones first: Bluesky (nothing to do), LinkedIn, YouTube, Facebook. Only with the server online: Instagram and Threads, TikTok. Only if you want to pay: X.
 
 ## 2. Register each platform
 
@@ -28,7 +30,7 @@ Suggested order: Bluesky (nothing to do), LinkedIn, YouTube, Instagram and Threa
 | Threads (`threads`) | same Meta dashboard | Threads use case; add yourself as a tester | `THREADS_APP_ID`, `THREADS_APP_SECRET` |
 | Facebook (`facebook`) | same Meta dashboard | Facebook Login; pages_show_list, pages_read_engagement, pages_read_user_content, pages_manage_posts, pages_manage_engagement, read_insights | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` |
 | TikTok (`tiktok`) | developers.tiktok.com | Login Kit and Content Posting API; user.info.basic, user.info.stats, video.list, video.upload | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` |
-| X (`x`) | X developer console | OAuth 2.0, read and write; buy credits | `X_CLIENT_ID`, `X_CLIENT_SECRET` |
+| X (`x`), **paid** | X developer console | OAuth 2.0, read and write; buy credits | `X_CLIENT_ID`, `X_CLIENT_SECRET` |
 
 A platform with no keys simply doesn't show a button.
 

@@ -23,6 +23,7 @@ p{margin:8px 0;max-width:52ch}small,.soft{color:var(--soft);font-size:14px}a{col
 .pick{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:72px;border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:8px 0;text-decoration:none}
 a.pick:hover,summary.pick:hover{border-color:var(--ink)}summary.pick{cursor:pointer}
 .pick b{display:block}.pick small{display:block;line-height:1.4}.pick em{flex:none;font-size:14px;font-weight:600;line-height:1;font-style:normal;border:1px solid var(--ink);border-radius:3px;padding:12px 14px}
+.more[open]>summary em{visibility:hidden}
 .pick.done{border-color:var(--accent)}.pick.done em{border:0;color:var(--accent);padding:0}
 details form{padding:4px 2px 12px}
 .good{border:1px solid var(--accent);border-radius:8px;padding:14px 16px;margin:16px 0}
@@ -55,34 +56,42 @@ const hidden = (name, value) => `<input type="hidden" name="${esc(name)}" value=
 // Two short groups are quicker to scan than one list of eight.
 const GROUPS = [['Photos and video', ['instagram', 'youtube', 'tiktok', 'facebook']], ['Text', ['threads', 'linkedin', 'x', 'bluesky']]];
 
-export function connectPage({ platforms, user, configured, csrf, flowId, flow, notice, added, showUnavailable }) {
+export function connectPage({ platforms, user, configured, costOf = () => null, csrf, flowId, flow, notice, added, showUnavailable }) {
   const accounts = user?.accounts || {};
   const connected = Object.keys(accounts).length;
-  const unavailable = platforms.filter((p) => !configured(p)).map((p) => p.label);
+  // Free ones first; anything that costs money stays folded away until asked for.
+  const costly = (p) => Boolean(costOf(p)) && !accounts[p.id];
+  const missing = (cost) => platforms.filter((p) => !configured(p) && Boolean(costOf(p)) === cost).map((p) => p.label).join(', ');
   const words = (p, under) => `<span><b>${esc(p.label)}</b><small class="soft">${esc(under)}</small></span>`;
   const row = (p) => {
     const account = accounts[p.id];
+    const note = costly(p) ? costOf(p) : p.needs;
     const verb = account ? 'Reconnect' : 'Connect';
     let control;
     if (account && !account.broken) control = `<div class="pick done"><span><b class="on">${esc(p.label)}</b><small class="soft">${esc(account.name)}</small></span><em>✓ Connected</em></div>`;
     else if (p.form) {
-      control = `<details><summary class="pick" aria-label="${verb} ${esc(p.label)}">${words(p, p.needs)}<em>${verb}</em></summary>
+      control = `<details><summary class="pick" aria-label="${verb} ${esc(p.label)}">${words(p, note)}<em>${verb}</em></summary>
 <form method="post" action="/connect/${p.id}">${hidden('csrf', csrf)}${hidden('flow', flowId || '')}
 <p><a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">1. Tap here to make an app password</a></p>
 <p>2. Paste it below.</p>
 <input type="text" name="handle" placeholder="name.bsky.social" aria-label="Your handle" autocapitalize="none" autocomplete="username" required>
 <input type="password" name="password" placeholder="xxxx-xxxx-xxxx-xxxx" aria-label="App password" autocomplete="off" required>
 <button data-busy="Connecting…">${verb} ${esc(p.label)}</button></form></details>`;
-    } else control = `<a class="pick" href="/connect/${p.id}/start${flowId ? `?flow=${esc(flowId)}` : ''}" aria-label="${verb} ${esc(p.label)}" data-busy="Opening…">${words(p, account ? 'The sign-in ran out.' : p.needs)}<em>${verb}</em></a>`;
+    } else control = `<a class="pick" href="/connect/${p.id}/start${flowId ? `?flow=${esc(flowId)}` : ''}" aria-label="${verb} ${esc(p.label)}" data-busy="Opening…">${words(p, account ? 'The sign-in ran out.' : note)}<em>${verb}</em></a>`;
     if (account && p.id === 'facebook' && account.meta.pages?.length > 1) {
       control += `<form method="post" action="/connect/facebook/page">${hidden('csrf', csrf)}${hidden('flow', flowId || '')}<label>Which Page?<select name="page">${account.meta.pages.map((page) => `<option value="${esc(page.id)}"${page.id === account.id ? ' selected' : ''}>${esc(page.name)}</option>`).join('')}</select></label><button class="quiet">Use this Page</button></form>`;
     }
     return control;
   };
   const groups = GROUPS.map(([title, ids]) => {
-    const rows = platforms.filter((p) => ids.includes(p.id) && configured(p)).map(row);
+    const rows = platforms.filter((p) => ids.includes(p.id) && configured(p) && !costly(p)).map(row);
     return rows.length ? `<h2 class="group">${title}</h2>${rows.join('')}` : '';
   }).join('');
+  const extras = platforms.filter((p) => !p.manual && configured(p) && costly(p));
+  const paid = extras.length
+    ? `<details class="more"><summary class="pick"><span><b>Paid options</b><small class="soft">${esc(extras.map((p) => p.label).join(', '))}</small></span><em>Show</em></summary>
+<p class="soft">These usually cost money. You do not need them to start.</p>${extras.map(row).join('')}</details>`
+    : '';
   const done = flow
     ? connected
       ? `<form class="card" method="post" action="/connect/finish">${hidden('csrf', csrf)}${hidden('flow', flowId)}
@@ -103,9 +112,11 @@ export function connectPage({ platforms, user, configured, csrf, flowId, flow, n
 <p>Tap one, log in, done. Your main passwords are never typed here.</p>
 ${notice ? `<p class="warn" role="alert">${esc(notice)}</p>` : ''}
 ${next}
-${groups || '<div class="card"><p>No platform is set up on this server yet. The owner adds them once (see the owner setup guide).</p></div>'}
+${groups || '<div class="card"><p>No free platform is set up on this server yet. The owner adds them once (see the owner setup guide).</p></div>'}
 <p class="soft">Reddit needs no sign-in: you post it yourself from the Posts page.</p>
-${showUnavailable && unavailable.length ? `<p class="soft">Not set up on this server yet: ${esc(unavailable.join(', '))}.</p>` : ''}
+${showUnavailable && missing(false) ? `<p class="soft">Free, not set up yet: ${esc(missing(false))}.</p>` : ''}
+${paid}
+${showUnavailable && missing(true) ? `<p class="soft">Cost money, not set up: ${esc(missing(true))}.</p>` : ''}
 ${done}${upload}`, { nav: connected > 0 && !flow });
 }
 
@@ -187,6 +198,7 @@ export function settingsPage({ user, csrf, platforms, notice }) {
 ${notice ? `<p role="alert">${esc(notice)}</p>` : ''}
 <div class="card"><h2>Autopilot is ${s.autopilot ? 'ON' : 'off'}</h2>
 <p>${s.autopilot ? 'New posts go out without asking you. Replies, paid promotions and anything a platform says you must choose still wait for you.' : 'Every post waits for your OK.'}</p>
+${platforms.some((p) => p.paid && user.accounts[p.id]) ? '<p class="warn">Posts on X cost money, with or without autopilot.</p>' : ''}
 ${toggle('autopilot', s.autopilot ? 'off' : 'on', s.autopilot ? 'Turn autopilot off' : 'Turn autopilot on', true)}</div>
 <div class="card"><h2>Posting is ${s.paused ? 'PAUSED' : 'running'}</h2>${toggle('paused', s.paused ? 'off' : 'on', s.paused ? 'Resume posting' : 'Pause everything', !s.paused)}</div>
 <div class="card"><form method="post" action="/settings">${hidden('csrf', csrf)}<label>Are your YouTube videos made for kids?<select name="madeForKids"><option value="">Ask me each time</option><option value="no"${kids === 'no' ? ' selected' : ''}>No, never</option><option value="yes"${kids === 'yes' ? ' selected' : ''}>Yes, always</option></select></label><button class="quiet">Save</button></form></div>

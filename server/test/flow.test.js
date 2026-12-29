@@ -5,9 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createApp, createContext } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { fakeKeys, startFakePlatforms } from '../src/demo.js';
+import { createMcpServer } from '../src/mcp.js';
 import { browser, csrfOf, jpeg, mp4, tmpDir } from './helpers.js';
 
 const PUBLIC = 'https://brand.test';
@@ -146,6 +148,12 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   assert.equal(stats.youtube.posts[0].results.views, 55);
   assert.match(stats.linkedin.unavailable, /does not share/);
   for (const id of ['facebook', 'threads', 'tiktok', 'x', 'bluesky']) assert.ok(!stats[id].error, `${id}: ${stats[id].error}`);
+  // X bills for every read, so it is read only when asked for by name.
+  assert.match(stats.x.skipped, /costs money/);
+  assert.ok(!env.fake.calls.some((c) => c.target === 'api.x.com/2/tweets' && c.method === 'GET'));
+  const asked = await call('get_analytics', { platforms: ['x'] });
+  assert.ok(!asked.x.error && !asked.x.skipped);
+  assert.match((await web.follow(`${env.base}/settings`)).text, /Posts on X cost money/);
 
   for (const id of ['instagram', 'youtube', 'facebook', 'threads', 'bluesky']) {
     const post = done.find((p) => p.platform === id);
@@ -365,4 +373,34 @@ test('a long Reddit text is left out of the link and an edit keeps it waiting', 
   page = (await web.follow(`${env.base}/approve`)).text;
   assert.match(page, /r\/webdev\/submit\?type=TEXT&amp;title=Long%20one&amp;selftext=true&amp;text=Short%20now/);
   await client.close();
+});
+
+test('on your own computer only free platforms are offered; paid ones stay folded away', async (t) => {
+  const fake = await startFakePlatforms();
+  const config = loadConfig({}, { dataDir: tmpDir(), publicUrl: 'http://localhost:8787', testApiBase: fake.url, env: fakeKeys() });
+  const ctx = createContext(config);
+  const server = createApp(ctx).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(async () => { server.closeAllConnections(); server.close(); await fake.close(); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await createMcpServer(ctx, 'local', { local: true }).connect(far);
+  const client = new Client({ name: 'test', version: '1' });
+  await client.connect(near);
+  const status = JSON.parse((await client.callTool({ name: 'get_status', arguments: {} })).content[0].text);
+  assert.deepEqual(status.not_connected.sort(), ['bluesky', 'facebook', 'linkedin', 'youtube']);
+  assert.deepEqual(status.needs_online_server.sort(), ['instagram', 'threads', 'tiktok']);
+  assert.match(status.paid.x, /\$0\.015/);
+  await client.close();
+
+  const page = (await browser(base, config.publicUrl).follow(`${base}/connect?k=${ctx.sessions.localKey()}`)).text;
+  const [free, paid] = page.split('<details class="more">');
+  for (const name of ['Bluesky', 'LinkedIn', 'YouTube', 'Facebook Page']) assert.match(free, new RegExp(`Connect ${name}`));
+  for (const name of ['Instagram', 'Threads', 'TikTok', 'X \\(Twitter\\)']) {
+    assert.doesNotMatch(free, new RegExp(`Connect ${name}`));
+    assert.match(paid, new RegExp(`Connect ${name}`));
+  }
+  assert.match(paid, /usually cost money/);
+  assert.match(paid, /\$0\.015 a post/);
 });

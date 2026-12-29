@@ -7,6 +7,8 @@ export default {
   id: 'threads',
   label: 'Threads',
   needs: 'Your Threads profile.',
+  // Works only with this server online on an https address.
+  online: true,
   keys: ['THREADS_APP_ID', 'THREADS_APP_SECRET'],
   can: { analytics: true, comments: true, reply: true },
 

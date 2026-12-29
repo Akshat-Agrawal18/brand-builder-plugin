@@ -15,6 +15,8 @@ export default {
   id: 'tiktok',
   label: 'TikTok',
   needs: 'Until TikTok reviews this app, you tap Post in TikTok.',
+  // Works only with this server online on an https address.
+  online: true,
   keys: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
   can: { analytics: true, comments: false, reply: false },
 

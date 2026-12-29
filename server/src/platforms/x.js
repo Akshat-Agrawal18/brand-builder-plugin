@@ -6,7 +6,9 @@ const basic = (config) => ({ Authorization: `Basic ${Buffer.from(`${config.env.X
 export default {
   id: 'x',
   label: 'X (Twitter)',
-  needs: 'X bills the app owner for each post.',
+  needs: 'Your X account.',
+  // X has no free tier: it bills the app's owner for every post and for reading results.
+  paid: 'Paid: $0.015 a post, $0.20 with a link.',
   keys: ['X_CLIENT_ID', 'X_CLIENT_SECRET'],
   // Reading replies is paid search, and X wants prior written approval for AI-written reply bots.
   can: { analytics: true, comments: false, reply: false },

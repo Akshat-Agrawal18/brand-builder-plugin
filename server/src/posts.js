@@ -58,7 +58,7 @@ export function postService(ctx) {
     if (post.mediaIds.some((id) => db.media[id]?.userId !== user.id)) return [...problems, 'One of the media ids does not exist.'];
     problems.push(...validate(post, mediaFor(db, post)));
     if (['instagram', 'threads'].includes(post.platform) && post.mediaIds.length && !config.publicUrl.startsWith('https://') && !config.testApiBase) {
-      problems.push(`${platform.label} fetches media from a public https address, so the server has to be deployed online first.`);
+      problems.push(`${platform.label} fetches media from a public https address, so the server has to be online first, usually a paid host.`);
     }
     const others = Object.values(db.posts).filter((o) => o.userId === user.id && o.platform === post.platform && o.id !== post.id && LIVE.includes(o.status));
     const when = post.publishAt || Date.now();

@@ -2,7 +2,7 @@
 
 A plugin for AI agents that helps you build a personal brand. Say how you want to be known, and your agent plans, writes, designs, edits, queues and measures posts through each platform's official API. Nothing goes out until you approve it.
 
-> **Status:** early version (0.4.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
+> **Status:** early version (0.5.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
 
 ![A post and two video frames made by the plugin](docs/images/made.jpg)
 
@@ -11,11 +11,24 @@ A plugin for AI agents that helps you build a personal brand. Say how you want t
 - **Position and plan.** A few short questions, then a strategy and a week of posts.
 - **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
 - **Edit.** Trim your footage, cut pauses, crop to 9:16, add captions and music.
-- **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X and Bluesky.
+- **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X (paid) and Bluesky.
 - **Reddit.** No sign-in. It writes the post and opens Reddit's post screen filled in; you press Post.
 - **Learn.** Reads results and comments where the platform allows it.
 
 Each platform allows different things. See [what each one allows](docs/PLATFORM-RULES.md).
+
+## What it costs
+
+The plugin is free, and setup offers only free routes. Paid ones are there when you ask.
+
+| Route | Cost |
+|---|---|
+| Bluesky, Reddit, YouTube, LinkedIn, Facebook Page, from your own computer | Free |
+| Instagram, Threads, TikTok through vidIQ's free plan, if your app has vidIQ | Free |
+| Instagram, Threads, TikTok through this plugin | Needs a server online, usually paid ($85 a month on Render at the suggested size, plus disk) |
+| X | Paid: $0.015 a post, $0.20 with a link, and reading results costs too |
+
+LinkedIn and Facebook from your own computer are not confirmed. Details, sources and the date checked: [costs](docs/COSTS.md).
 
 ## Install
 
@@ -36,7 +49,7 @@ claude plugin marketplace add Akshat-Agrawal18/brand-builder-plugin
 claude plugin install brand-builder@brand-builder
 ```
 
-Restart Claude Code and say **"set up my brand"**.
+Restart Claude Code and say **"set up my brand"**. It connects the free platforms; ask if you want a paid one.
 
 ### Other MCP apps
 
@@ -67,14 +80,14 @@ Open the link it prints and try connecting, approving and the settings.
 
 ## Connect your real accounts
 
-Platforms only accept posts from a registered app, so someone has to register one with each platform, once. Put the keys in `~/.brand-builder/keys.env` (start from [`server/keys.example.env`](server/keys.example.env)). Bluesky needs only an app password. The steps are in [owner setup](docs/OWNER-SETUP.md).
+Platforms only accept posts from a registered app, so someone has to register one with each platform, once. Registering is free; start with the free routes above and skip X unless you want to pay for it. Put the keys in `~/.brand-builder/keys.env` (start from [`server/keys.example.env`](server/keys.example.env)). Bluesky needs only an app password. The steps are in [owner setup](docs/OWNER-SETUP.md).
 
-If you put the server online, other people just log in: no keys or settings on their side.
+If you put the server online (usually a paid host), other people just log in: no keys or settings on their side.
 
 When it runs on your own computer:
 
 - posts go out only while your AI app is open
-- Instagram and Threads media posts need the online server
+- Instagram, Threads and TikTok need the online server
 - some platforms refuse a `localhost` return address
 
 ## You stay in control
@@ -123,7 +136,7 @@ npm run build   # rebuilds dist/ and THIRD-PARTY-NOTICES.md
 | `server/src/` | MCP server, web pages, publisher and studio |
 | `server/dist/` | the built server the plugin runs |
 | `server/assets/` | fonts and the image renderer |
-| `docs/` | owner setup and platform rules |
+| `docs/` | costs, owner setup and platform rules |
 
 ## Contributing
 

@@ -1,6 +1,6 @@
 import express from 'express';
 import { MAX_BYTES } from '../media.js';
-import { platforms, platformById, isConfigured } from '../platforms/index.js';
+import { platforms, platformById, isConfigured, costOf } from '../platforms/index.js';
 import { rewrite } from '../platforms/http.js';
 import { randomId, sha256 } from '../store.js';
 import { approvePage, connectPage, legalPage, settingsPage, CLIENT_JS } from './pages.js';
@@ -68,7 +68,7 @@ export function webRoutes(ctx) {
     }
     if (config.loopback && !session) return res.status(401).send('Open the link your AI app gave you (ask it to "connect my accounts").');
     session ??= sessions.start(req, res);
-    res.send(connectPage({ platforms, user: userOf(session), configured, csrf: session.csrf, flowId: flow ? req.query.flow : null, flow, notice: req.query.error ? String(req.query.error).slice(0, 300) : '', added: userOf(session)?.accounts[req.query.added] && platformById[req.query.added]?.label, showUnavailable: config.loopback }));
+    res.send(connectPage({ platforms, user: userOf(session), configured, costOf: (p) => costOf(p, config), csrf: session.csrf, flowId: flow ? req.query.flow : null, flow, notice: req.query.error ? String(req.query.error).slice(0, 300) : '', added: userOf(session)?.accounts[req.query.added] && platformById[req.query.added]?.label, showUnavailable: config.loopback }));
   });
 
   function connected(req, res, session, platformId, result, flowId) {

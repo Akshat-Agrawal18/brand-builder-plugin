@@ -5,7 +5,7 @@ description: Read social results and decide what to do more of or drop. For "how
 
 # Analyse and grow
 
-1. `get_analytics`. Quote only its numbers. Where a platform shares none (LinkedIn) or cannot match them (TikTok inbox uploads), say so and ask for a screenshot.
+1. `get_analytics`. It skips X, where reading costs money; name it in `platforms` only after their yes. Quote only its numbers. Where a platform shares none (LinkedIn) or cannot match them (TikTok inbox uploads), say so and ask for a screenshot.
 2. Compare with their own recent posts, not other people's. Under 10 posts is too few for a pattern; say so.
 3. Weigh in order: right people responding (replies, shares, saves, profile visits), watch time, reach, followers.
 4. End with **one decision** (keep, change or drop) and a two-week experiment ("open with the result; judge on saves"). Write it to the profile `notes` with `save_brand_profile`.

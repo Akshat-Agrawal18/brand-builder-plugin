@@ -7,6 +7,8 @@ export default {
   id: 'instagram',
   label: 'Instagram',
   needs: 'Creator or Business account (free to switch).',
+  // Works only with this server online on an https address.
+  online: true,
   keys: ['INSTAGRAM_APP_ID', 'INSTAGRAM_APP_SECRET'],
   can: { analytics: true, comments: true, reply: true },
 
