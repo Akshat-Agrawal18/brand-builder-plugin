@@ -1,0 +1,22 @@
+{
+  "name": "brand-builder",
+  "version": "0.3.0",
+  "description": "Build a personal brand with your AI agent: connect your social accounts once, decide how you want to be known, then plan, design and edit videos and images, approve, publish and measure through official platform APIs.",
+  "keywords": [
+    "social-media",
+    "personal-brand",
+    "video",
+    "design",
+    "instagram",
+    "youtube",
+    "tiktok",
+    "linkedin",
+    "mcp"
+  ],
+  "author": {
+    "name": "Akshat Agrawal"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/Akshat-Agrawal18/brand-builder-plugin",
+  "repository": "https://github.com/Akshat-Agrawal18/brand-builder-plugin"
+}

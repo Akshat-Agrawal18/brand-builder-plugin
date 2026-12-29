@@ -1,0 +1,3 @@
+resvg.wasm is from the npm package @resvg/resvg-wasm 2.6.2, used unchanged.
+Licence: Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/).
+Source code: https://github.com/yisibl/resvg-js

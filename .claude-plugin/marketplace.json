@@ -1,0 +1,14 @@
+{
+  "name": "brand-builder",
+  "description": "Build a personal brand with your AI agent.",
+  "owner": {
+    "name": "Akshat Agrawal"
+  },
+  "plugins": [
+    {
+      "name": "brand-builder",
+      "source": "./",
+      "description": "Plan, approve, publish and measure social posts with your AI agent."
+    }
+  ]
+}
