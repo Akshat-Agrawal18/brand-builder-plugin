@@ -2,7 +2,7 @@
 
 A plugin for AI agents that helps you build a personal brand. Say how you want to be known, and your agent plans, writes, designs, edits, queues and measures posts through each platform's official API. Nothing goes out until you approve it.
 
-> **Status:** early version (0.3.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
+> **Status:** early version (0.4.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
 
 ![A post and two video frames made by the plugin](docs/images/made.jpg)
 
@@ -12,6 +12,7 @@ A plugin for AI agents that helps you build a personal brand. Say how you want t
 - **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
 - **Edit.** Trim your footage, cut pauses, crop to 9:16, add captions and music.
 - **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X and Bluesky.
+- **Reddit.** No sign-in. It writes the post and opens Reddit's post screen filled in; you press Post.
 - **Learn.** Reads results and comments where the platform allows it.
 
 Each platform allows different things. See [what each one allows](docs/PLATFORM-RULES.md).
@@ -84,6 +85,7 @@ When it runs on your own computer:
 - **Autopilot** is off by default. Replies, paid promotions and choices a platform requires of you still wait.
 - **Pause everything** with one button. The agent can pause, not resume.
 - A missed time is never posted late, and a failed post is never retried by itself.
+- On Reddit: one community per post, no copies in other communities, at most two a day, no votes or comments.
 - No follows, likes, DMs, engagement pods or bought followers.
 
 ## Things to ask
@@ -104,6 +106,7 @@ Everything stays in `~/.brand-builder` on the computer or server that runs it. S
 - On-screen text supports the Latin alphabet only.
 - No AI-generated footage or talking avatars.
 - Captions and music have not been checked with a real speech model or by ear.
+- Reddit: no results or comments are read, and photos or videos are added by hand on Reddit's screen. Its filled-in screen has not been checked with a signed-in account; if the text box is empty, paste (the text is copied for you).
 
 ## Development
 

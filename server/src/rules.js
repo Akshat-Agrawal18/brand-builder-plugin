@@ -15,7 +15,7 @@ export function xLength(text) {
   return total;
 }
 
-const LIMITS = { instagram: 2200, youtube: 5000, tiktok: 2200, facebook: 63206, threads: 500, linkedin: 3000, x: 280, bluesky: 300 };
+const LIMITS = { instagram: 2200, youtube: 5000, tiktok: 2200, facebook: 63206, threads: 500, linkedin: 3000, x: 280, bluesky: 300, reddit: 40000 };
 const count = { x: xLength, bluesky: graphemes, threads: graphemes };
 
 export function validate(post, media) {
@@ -27,7 +27,8 @@ export function validate(post, media) {
   if (media.some((m) => m.kind === 'audio')) fail('A sound file cannot be posted on its own. Put it into a video with make_media first.');
   const length = (count[platform] || ((t) => t.length))(text);
   if (length > LIMITS[platform]) fail(`Text is ${length} long; ${platform} allows ${LIMITS[platform]}.`);
-  if (!text.trim() && (replyTo || !media.length)) fail('The post has no text.');
+  // A Reddit post can be just a title, or a title and a link.
+  if (!text.trim() && (replyTo || !media.length) && !(platform === 'reddit' && !replyTo)) fail('The post has no text.');
   if (replyTo) {
     if (media.length) fail('Replies here are text only.');
     return errors;
@@ -72,6 +73,13 @@ export function validate(post, media) {
       if (images.length > 4 || videos.length > 1) fail('Bluesky takes up to 4 photos or one video.');
       if (images.some((m) => m.size > 1_000_000 || !['image/jpeg', 'image/png'].includes(m.mime))) fail('Bluesky photos must be JPEG or PNG under 1 MB.');
       if (videos.some((m) => m.mime !== 'video/mp4' || m.duration > 600)) fail('Bluesky videos must be MP4 up to 10 minutes.');
+      break;
+    case 'reddit':
+      if (!/^[A-Za-z0-9_]{2,21}$/.test(options.subreddit || '')) fail('Reddit needs one community in options.subreddit, like "webdev".');
+      if (!options.title?.trim()) fail('Reddit needs a title.');
+      if ((options.title || '').length > 300) fail('Reddit titles can be up to 300 characters.');
+      if (options.link && media.length) fail('A Reddit post is a link or a photo or video, not both.');
+      if (videos.length > 1 || images.length > 20) fail('Reddit takes up to 20 photos or one video.');
       break;
     default:
       fail(`Unknown platform ${platform}.`);

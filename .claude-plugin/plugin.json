@@ -1,6 +1,6 @@
 {
   "name": "brand-builder",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Build a personal brand with your AI agent: connect your social accounts once, decide how you want to be known, then plan, design and edit videos and images, approve, publish and measure through official platform APIs.",
   "keywords": [
     "social-media",
@@ -11,6 +11,7 @@
     "youtube",
     "tiktok",
     "linkedin",
+    "reddit",
     "mcp"
   ],
   "author": {

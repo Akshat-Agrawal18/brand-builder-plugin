@@ -288,3 +288,81 @@ test('two people managing one Facebook Page stay separate', async (t) => {
   await signIn(env, browser(env.base, PUBLIC), ['facebook']);
   assert.equal(Object.keys(env.ctx.store.read().users).length, 2);
 });
+
+test('Reddit needs no sign-in: the post waits for the person, who presses Post on Reddit', async (t) => {
+  const env = await start();
+  t.after(env.close);
+  const web = browser(env.base, PUBLIC);
+  const token = await signIn(env, web, ['bluesky']);
+  const { call, client } = await mcpClient(env, token);
+  const post = (subreddit, title, extra = {}) => ({ platforms: ['reddit'], text: `Body for ${title} & "quotes"`, options: { subreddit, title, ...extra } });
+
+  const status = await call('get_status');
+  assert.ok(!(status.not_connected || []).includes('reddit'), 'there is nothing to connect');
+
+  const queued = await call('queue_posts', { posts: [post('r/webdev', 'What I built & learned')] });
+  assert.deepEqual(queued.rejected, []);
+  assert.equal(queued.for_them_to_post, 1);
+  assert.equal(queued.waiting_for_approval, 0);
+  assert.equal(queued.scheduled_by_autopilot, 0);
+  assert.equal(queued.approve_at, `${PUBLIC}/approve`);
+  const [mine] = queued.queued;
+  assert.equal(mine.status, 'ready');
+
+  const rejected = async (item) => (await call('queue_posts', { posts: [item] })).rejected[0].problems.join(' ');
+  assert.match(await rejected(post('SideProject', 'what i built & learned')), /community/, 'no copies across communities');
+  assert.match(await rejected({ platforms: ['reddit'], text: 'x', options: { subreddit: 'webdev' } }), /title/);
+  assert.match(await rejected({ platforms: ['reddit'], options: { title: 'No home' } }), /subreddit/);
+  assert.match(await rejected(post('one,two', 'Two at once')), /one community/);
+
+  const link = await call('queue_posts', { posts: [{ platforms: ['reddit'], options: { subreddit: 'SideProject', title: 'My tool', link: 'https://example.com/a?b=1' } }] });
+  assert.deepEqual(link.rejected, []);
+  assert.match(await rejected(post('javascript', 'A third today')), /already 2 posts/);
+
+  const before = env.fake.calls.length;
+  await env.ctx.posts.publishDue();
+  assert.equal(env.fake.calls.length, before, 'the server never sends anything to Reddit');
+
+  const page = (await web.follow(`${env.base}/approve`)).text;
+  assert.match(page, /For you to post on Reddit \(2\)/);
+  assert.doesNotMatch(page, /Nothing is waiting/);
+  const [first, second] = [...page.matchAll(/class="big open" href="([^"]+)"/g)].map((m) => new URL(m[1].replaceAll('&amp;', '&')));
+  assert.equal(first.origin + first.pathname, 'https://www.reddit.com/r/webdev/submit');
+  assert.equal(first.searchParams.get('type'), 'TEXT');
+  assert.equal(first.searchParams.get('title'), 'What I built & learned');
+  assert.equal(first.searchParams.get('text'), 'Body for What I built & learned & "quotes"');
+  assert.equal(second.searchParams.get('type'), 'LINK');
+  assert.equal(second.searchParams.get('url'), 'https://example.com/a?b=1');
+  assert.match(page, /data-copy="Body for What I built &amp; learned &amp; &quot;quotes&quot;"/);
+
+  const csrf = csrfOf(page);
+  assert.equal((await web.post(`${env.base}/posted`, { csrf: 'wrong', post: mine.id })).status, 403);
+  const marked = await web.post(`${env.base}/posted`, { csrf, post: mine.id });
+  assert.equal(marked.headers.get('location'), '/approve?posted=1');
+  await web.post(`${env.base}/cancel`, { csrf, post: link.queued[0].id });
+  const after = (await call('list_posts')).posts;
+  assert.deepEqual(after.map((p) => p.status).sort(), ['cancelled', 'published']);
+  assert.match((await web.follow(`${env.base}/approve?posted=1`)).text, /Marked as posted[\s\S]*Nothing is waiting/);
+
+  const stats = await call('get_analytics', { platforms: ['reddit'] });
+  assert.match(stats.reddit.unavailable, /does not share/);
+  await assert.rejects(() => call('get_comments', { post_id: mine.id }), /cannot be read/);
+  await client.close();
+});
+
+test('a long Reddit text is left out of the link and an edit keeps it waiting', async (t) => {
+  const env = await start();
+  t.after(env.close);
+  const web = browser(env.base, PUBLIC);
+  const token = await signIn(env, web, ['bluesky']);
+  const { call, client } = await mcpClient(env, token);
+  const queued = await call('queue_posts', { posts: [{ platforms: ['reddit'], text: 'long '.repeat(3000), options: { subreddit: 'test', title: 'Long one' } }] });
+  let page = (await web.follow(`${env.base}/approve`)).text;
+  const href = page.match(/class="big open" href="([^"]+)"/)[1];
+  assert.ok(href.length < 6000 && !href.includes('text='), href.slice(0, 200));
+  const edited = await call('edit_post', { post_id: queued.queued[0].id, text: 'Short now', options: { subreddit: '/r/webdev/' } });
+  assert.equal(edited.status, 'ready');
+  page = (await web.follow(`${env.base}/approve`)).text;
+  assert.match(page, /r\/webdev\/submit\?type=TEXT&amp;title=Long%20one&amp;selftext=true&amp;text=Short%20now/);
+  await client.close();
+});

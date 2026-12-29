@@ -151,7 +151,7 @@ export function webRoutes(ctx) {
     if (config.tiktokAudited && user.accounts.tiktok && mine.some((p) => p.platform === 'tiktok' && p.status === 'needs_approval')) {
       creator = await accounts.tokensFor(req.session.userId, 'tiktok').then(({ tokens }) => platformById.tiktok.creatorInfo(ctx, tokens)).catch(() => null);
     }
-    res.send(approvePage({ posts: mine, media: store.read().media, user, csrf: req.session.csrf, platforms, creator, tiktokAudited: config.tiktokAudited, notice: String(req.query.notice || '').slice(0, 300), approved: Math.max(0, Math.min(999, parseInt(req.query.approved, 10) || 0)) }));
+    res.send(approvePage({ posts: mine, media: store.read().media, user, csrf: req.session.csrf, platforms, creator, tiktokAudited: config.tiktokAudited, notice: String(req.query.notice || '').slice(0, 300), posted: req.query.posted === '1', approved: Math.max(0, Math.min(999, parseInt(req.query.approved, 10) || 0)) }));
   });
 
   router.post('/approve', form, signedIn, async (req, res) => {
@@ -185,6 +185,16 @@ export function webRoutes(ctx) {
       notice = error.message;
     }
     res.redirect(303, `/approve?${new URLSearchParams({ notice })}`);
+  });
+
+  router.post('/posted', form, signedIn, (req, res) => {
+    let done = { posted: 1 };
+    try {
+      posts.markPosted(req.session.userId, req.body.post);
+    } catch (error) {
+      done = { notice: error.message };
+    }
+    res.redirect(303, `/approve?${new URLSearchParams(done)}`);
   });
 
   router.get('/settings', signedIn, (req, res) => res.send(settingsPage({ user: userOf(req.session), csrf: req.session.csrf, platforms })));

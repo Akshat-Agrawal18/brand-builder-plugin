@@ -30,7 +30,7 @@ export function cleanup({ store, media }) {
   const used = new Set();
   const needed = new Set();
   for (const post of Object.values(db.posts)) {
-    const waiting = ['needs_approval', 'scheduled', 'publishing', 'failed', 'missed'].includes(post.status);
+    const waiting = ['needs_approval', 'ready', 'scheduled', 'publishing', 'failed', 'missed'].includes(post.status);
     const recent = Date.now() - (post.publishedAt || post.createdAt) < 3 * DAY;
     for (const id of post.mediaIds) {
       used.add(id);

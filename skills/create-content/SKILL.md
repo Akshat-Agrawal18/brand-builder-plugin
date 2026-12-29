@@ -12,8 +12,9 @@ Use the brand profile (in `get_status`): their voice, first person, their words.
 - **Specific beats general:** "My build broke 14 times on one line", not "Debugging is hard".
 - **Give one thing** (lesson, method, laugh, honest look), then stop.
 - **One real ask at most** ("Which would you pick?"). No "comment YES" bait.
-- **True only.** No invented stories, numbers, testimonials or urgency. Set `syntheticMedia` for AI-made media and `brandedContent` or `yourBrand` for paid or own-business posts. Instagram, Facebook, Threads, LinkedIn, X and Bluesky get no label from this plugin, so say it in the text too ("#ad", "made with AI").
+- **True only.** No invented stories, numbers, testimonials or urgency. Set `syntheticMedia` for AI-made media and `brandedContent` or `yourBrand` for paid or own-business posts. Instagram, Facebook, Threads, LinkedIn, X, Bluesky and Reddit get no label from this plugin, so say it in the text too ("#ad", "made with AI").
 - Never copy someone's post, script or music. Borrow the shape, not the words.
+- **Reddit:** write for one community and check its rules (self-promotion, flair). Plain title, no hashtags, say if it is their own project. Set `options.subreddit` and `options.title`; they press Post on Reddit.
 
 Before queuing, reread as a stranger scrolling: would you stop, and know who this is afterwards? Cut filler, stacked adjectives and hype.
 

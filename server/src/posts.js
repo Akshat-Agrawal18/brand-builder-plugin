@@ -1,9 +1,22 @@
 import { platformById } from './platforms/index.js';
+import { community } from './platforms/reddit.js';
 import { validate } from './rules.js';
 import { randomId, sha256 } from './store.js';
 
 const DAY = 86400_000;
-const LIVE = ['needs_approval', 'scheduled', 'publishing', 'published', 'in_tiktok_inbox', 'unknown'];
+const LIVE = ['needs_approval', 'ready', 'scheduled', 'publishing', 'published', 'in_tiktok_inbox', 'unknown'];
+
+const same = (a, b) => Boolean(a && b) && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// Reddit counts near-copies in other communities as spam, so any of title, text, link or files repeating is enough.
+function isRepeat(post, other) {
+  if (post.platform !== 'reddit') return other.text === post.text && other.mediaIds.join() === post.mediaIds.join();
+  return same(other.options.title, post.options.title) || same(other.text, post.text) || same(other.options.link, post.options.link)
+    || (post.mediaIds.length > 0 && other.mediaIds.join() === post.mediaIds.join());
+}
+
+// Posts for a platform without an API are never sent: they wait for the person to press Post there.
+const waitingStatus = (platform) => (platformById[platform]?.manual ? 'ready' : 'needs_approval');
 
 // What the person approved. If any of it changes, the approval no longer counts.
 export const contentHash = (p) => sha256(JSON.stringify([p.platform, p.accountId, p.text, p.options, p.mediaIds, p.publishAt, p.replyTo || null]));
@@ -40,7 +53,7 @@ export function postService(ctx) {
     const platform = platformById[post.platform];
     if (!platform) return [`Unknown platform ${post.platform}.`];
     const problems = [];
-    if (!user.accounts[post.platform]) problems.push(`${platform.label} is not connected yet.`);
+    if (!platform.manual && !user.accounts[post.platform]) problems.push(`${platform.label} is not connected yet.`);
     if (post.replyTo && !platform.can.reply) problems.push(`${platform.label} does not allow replying from here.`);
     if (post.mediaIds.some((id) => db.media[id]?.userId !== user.id)) return [...problems, 'One of the media ids does not exist.'];
     problems.push(...validate(post, mediaFor(db, post)));
@@ -50,10 +63,11 @@ export function postService(ctx) {
     const others = Object.values(db.posts).filter((o) => o.userId === user.id && o.platform === post.platform && o.id !== post.id && LIVE.includes(o.status));
     const when = post.publishAt || Date.now();
     if (!post.replyTo) {
-      const same = others.find((o) => !o.replyTo && o.text === post.text && o.mediaIds.join() === post.mediaIds.join() && Math.abs((o.publishAt || o.createdAt) - when) < 30 * DAY);
-      if (same) problems.push('The same post is already queued or published there. Platforms treat repeats as spam.');
+      const repeat = others.find((o) => !o.replyTo && isRepeat(post, o) && Math.abs((o.publishAt || o.createdAt) - when) < 30 * DAY);
+      if (repeat) problems.push(`The same post is already queued or published there. Platforms treat repeats as spam.${platform.manual ? ' Write a different one for each community, or skip it.' : ''}`);
       const sameDay = others.filter((o) => !o.replyTo && new Date(o.publishAt || o.createdAt).toDateString() === new Date(when).toDateString());
-      if (sameDay.length >= config.dailyCap) problems.push(`That is already ${config.dailyCap} posts on ${platform.label} that day.`);
+      const cap = platform.dailyCap ?? config.dailyCap;
+      if (sameDay.length >= cap) problems.push(`That is already ${cap} posts on ${platform.label} that day.`);
     }
     return problems;
   }
@@ -85,16 +99,19 @@ export function postService(ctx) {
             replyTo: item.reply_to || undefined,
             pillar: item.pillar,
             publishAt,
-            status: 'needs_approval',
+            status: waitingStatus(platform),
             createdAt: Date.now(),
           };
+          if (platform === 'reddit') post.options.subreddit = community(post.options.subreddit);
           const problems = check(db, user, post);
           if (problems.length) {
             rejected.push({ item: index + 1, platform, problems });
             continue;
           }
           const why = needsPerson(user, post);
-          if (user.settings.autopilot && !why) {
+          if (platformById[platform].manual) {
+            // Nothing to approve or automate here.
+          } else if (user.settings.autopilot && !why) {
             if (platform === 'youtube') post.options.madeForKids ??= user.settings.madeForKids;
             markApproved(post, 'autopilot');
           }
@@ -111,14 +128,15 @@ export function postService(ctx) {
     return store.update((db) => {
       const post = db.posts[postId];
       if (!post || post.userId !== userId) throw new Error('No such post.');
-      if (!['needs_approval', 'scheduled', 'failed', 'missed'].includes(post.status)) throw new Error(`A post that is ${post.status} can no longer be changed.`);
+      if (!['needs_approval', 'ready', 'scheduled', 'failed', 'missed'].includes(post.status)) throw new Error(`A post that is ${post.status} can no longer be changed.`);
       const next = { ...post };
       if (changes.text !== undefined) next.text = changes.text;
       if (changes.options) next.options = { ...post.options, ...changes.options };
       if (changes.media_ids) next.mediaIds = changes.media_ids;
       if (changes.publish_at !== undefined) next.publishAt = parseTime(changes.publish_at);
       else if (['failed', 'missed'].includes(post.status)) next.publishAt = null;
-      next.status = 'needs_approval';
+      next.status = waitingStatus(post.platform);
+      if (post.platform === 'reddit') next.options = { ...next.options, subreddit: community(next.options.subreddit) };
       next.accountId = db.users[userId].accounts[post.platform]?.id;
       delete next.approvedAt;
       delete next.approvedHash;
@@ -134,8 +152,18 @@ export function postService(ctx) {
     return store.update((db) => {
       const post = db.posts[postId];
       if (!post || post.userId !== userId) throw new Error('No such post.');
-      if (!['needs_approval', 'scheduled', 'failed', 'missed', 'unknown'].includes(post.status)) throw new Error(`A post that is ${post.status} cannot be cancelled here.`);
+      if (!['needs_approval', 'ready', 'scheduled', 'failed', 'missed', 'unknown'].includes(post.status)) throw new Error(`A post that is ${post.status} cannot be cancelled here.`);
       post.status = 'cancelled';
+      return post;
+    });
+  }
+
+  // Only the web page calls this: the person says they pressed Post on the platform's own screen.
+  function markPosted(userId, postId) {
+    return store.update((db) => {
+      const post = db.posts[postId];
+      if (!post || post.userId !== userId || post.status !== 'ready') throw new Error('That post is not waiting to be posted.');
+      Object.assign(post, { status: 'published', publishedAt: Date.now() });
       return post;
     });
   }
@@ -240,5 +268,5 @@ export function postService(ctx) {
 
   const list = (userId) => Object.values(store.read().posts).filter((p) => p.userId === userId).sort((a, b) => (a.publishAt || a.createdAt) - (b.publishAt || b.createdAt));
 
-  return { queue, edit, cancel, approve, publishDue, list };
+  return { queue, edit, cancel, approve, markPosted, publishDue, list };
 }

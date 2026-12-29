@@ -1,4 +1,5 @@
 import { contentHash } from '../posts.js';
+import { submitUrl } from '../platforms/reddit.js';
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -12,7 +13,7 @@ const CSS = `
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 ui-sans-serif,-apple-system,'Segoe UI',Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 main{max-width:600px;margin:0 auto;padding:28px 24px 72px}
 header{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:44px}
-.mark{font:italic 24px/1 Display,Georgia,serif}.mark i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:3px}
+.mark{font:italic 24px/1 Display,Georgia,serif;white-space:nowrap}.mark i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:3px}
 nav{display:flex;gap:4px;font-size:14px;margin:-10px -8px}nav a{padding:12px 8px;text-decoration:none;color:var(--soft)}nav a:hover{color:var(--ink)}
 h1{font:400 clamp(40px,10vw,56px)/1 Display,Georgia,serif;letter-spacing:-.012em;margin:0 0 16px;text-wrap:balance}
 h2{font:400 28px/1.15 Display,Georgia,serif;margin:44px 0 10px}
@@ -26,6 +27,7 @@ a.pick:hover,summary.pick:hover{border-color:var(--ink)}summary.pick{cursor:poin
 details form{padding:4px 2px 12px}
 .good{border:1px solid var(--accent);border-radius:8px;padding:14px 16px;margin:16px 0}
 .post:has(input[name$=_skip]:checked){opacity:.5}
+.big.open{margin:16px 0 0}.pair{display:flex;gap:8px;margin-top:12px}.pair form{flex:1}
 .file{display:block;position:relative;border:1px solid var(--ink);border-radius:3px;padding:15px 18px;font-weight:600;text-align:center;cursor:pointer}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}.file:focus-within{outline:2px solid var(--accent);outline-offset:3px}
 .big,button{display:block;width:100%;border:1px solid var(--ink);border-radius:3px;padding:15px 18px;font-family:inherit;font-size:16px;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer;background:var(--ink);color:var(--bg);transition:background-color .15s ease,border-color .15s ease,transform .1s ease}
@@ -102,6 +104,7 @@ export function connectPage({ platforms, user, configured, csrf, flowId, flow, n
 ${notice ? `<p class="warn" role="alert">${esc(notice)}</p>` : ''}
 ${next}
 ${groups || '<div class="card"><p>No platform is set up on this server yet. The owner adds them once (see the owner setup guide).</p></div>'}
+<p class="soft">Reddit needs no sign-in: you post it yourself from the Posts page.</p>
 ${showUnavailable && unavailable.length ? `<p class="soft">Not set up on this server yet: ${esc(unavailable.join(', '))}.</p>` : ''}
 ${done}${upload}`, { nav: connected > 0 && !flow });
 }
@@ -135,7 +138,21 @@ ${box('disclose', 'This promotes a brand, product or service')}${box('yourBrand'
 <p class="soft">By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Music Usage Confirmation</a>. Paid partnerships also follow TikTok's <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener noreferrer">Branded Content Policy</a>.</p>`;
 }
 
-export function approvePage({ posts, media, user, csrf, platforms, creator, tiktokAudited, notice, approved }) {
+// Reddit takes no posts from apps, so this card opens its own screen, filled in, and the person presses Post there.
+function redditCard(p, media, csrf) {
+  const files = p.mediaIds.map((id) => media[id]).filter(Boolean);
+  const { subreddit, title, link } = p.options;
+  const form = (action, label) => `<form method="post" action="${action}">${hidden('csrf', csrf)}${hidden('post', p.id)}<button class="quiet" data-busy="Saving…">${label}</button></form>`;
+  const save = files.map((m, i) => `<a href="/preview/${esc(m.id)}" download="${esc(m.name)}">Save ${m.kind === 'video' ? 'the video' : files.length > 1 ? `photo ${i + 1}` : 'the photo'}</a>`).join(' · ');
+  return `<div class="card"><p><strong>r/${esc(subreddit)}</strong>${p.publishAt ? ` <span class="soft">planned for ${when(p.publishAt)}</span>` : ''}</p>
+<p><strong>${esc(title)}</strong></p>${p.text ? `<p class="text">${esc(p.text)}</p>` : ''}${link ? `<p class="text soft">${esc(link)}</p>` : ''}${files.map(preview).join('')}
+${save ? `<p>${save}, then add ${files.length > 1 ? 'them' : 'it'} on Reddit's screen.</p>` : ''}
+<a class="big open" href="${esc(submitUrl(p, files))}" target="_blank" rel="noopener noreferrer"${p.text ? ` data-copy="${esc(p.text)}"` : ''}>Open in Reddit</a>
+${p.text ? '<p class="soft" role="status">Press Post there. If the text box is empty, copy the text above into it.</p>' : '<p class="soft">Press Post there.</p>'}
+<div class="pair">${form('/posted', 'I posted it')}${form('/cancel', 'Skip')}</div></div>`;
+}
+
+export function approvePage({ posts, media, user, csrf, platforms, creator, tiktokAudited, notice, approved, posted }) {
   const label = Object.fromEntries(platforms.map((p) => [p.id, p.label]));
   const head = (p) => `<p><strong>${esc(label[p.platform])}</strong> <span class="soft">${esc(user.accounts[p.platform]?.name)} · ${when(p.publishAt)}</span></p>${p.replyTo ? '<p class="soft">Reply to a comment</p>' : ''}<p class="text">${esc(p.text)}</p>${p.mediaIds.map((id) => preview(media[id])).join('')}`;
   // In the order they go out, so the page can head each day.
@@ -147,14 +164,17 @@ export function approvePage({ posts, media, user, csrf, platforms, creator, tikt
     if (p.platform === 'x') extra += `<p class="soft">X charges the app owner about $${/https?:\/\//.test(p.text) ? '0.20 (it has a link)' : '0.015'} for this post.</p>`;
     return `<div class="card post">${head(p)}${extra}${hidden(`p_${p.id}_seen`, contentHash(p))}<label class="row"><input type="checkbox" name="p_${p.id}_skip"> Skip this one</label></div>`;
   });
+  const ready = posts.filter((p) => p.status === 'ready').sort((a, b) => (a.publishAt || 0) - (b.publishAt || 0));
   const scheduled = posts.filter((p) => p.status === 'scheduled').map((p) => `<div class="card">${head(p)}<form method="post" action="/cancel">${hidden('csrf', csrf)}${hidden('post', p.id)}<button class="quiet" data-busy="Cancelling…">Cancel this post</button></form></div>`);
-  const past = posts.filter((p) => !['needs_approval', 'scheduled', 'cancelled'].includes(p.status)).slice(-15).reverse()
-    .map((p) => `<div class="card"><p><strong>${esc(label[p.platform])}</strong> <span class="soft">${esc(p.status.replaceAll('_', ' '))}</span></p><p class="text">${esc(p.text.slice(0, 140))}</p>${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}${p.note ? `<p class="soft">${esc(p.note)}</p>` : ''}${p.url ? `<p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">See it</a></p>` : ''}</div>`);
+  const past = posts.filter((p) => !['needs_approval', 'ready', 'scheduled', 'cancelled'].includes(p.status)).slice(-15).reverse()
+    .map((p) => `<div class="card"><p><strong>${esc(label[p.platform])}</strong> <span class="soft">${esc(p.status.replaceAll('_', ' '))}</span></p><p class="text">${esc((p.platform === 'reddit' ? p.options.title : p.text).slice(0, 140))}</p>${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}${p.note ? `<p class="soft">${esc(p.note)}</p>` : ''}${p.url ? `<p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">See it</a></p>` : ''}</div>`);
   // The button sits after the last post on purpose: approving should pass by everything it approves.
   return layout('Your posts', `<h1>Your posts</h1>
 ${approved ? `<p class="good" role="status">✓ ${approved} scheduled. Nothing else to do for ${approved === 1 ? 'it' : 'them'}.</p>` : ''}
+${posted ? '<p class="good" role="status">✓ Marked as posted.</p>' : ''}
 ${notice ? `<p class="warn" role="alert">${esc(notice)}</p>` : ''}
-${cards.length ? `<h2>Waiting for your OK (${cards.length})</h2><form method="post" action="/approve" id="approve">${hidden('csrf', csrf)}${cards.join('')}<button data-busy="Approving…">Approve ${cards.length === 1 ? 'this post' : `${cards.length} posts`}</button></form>` : '<p>Nothing is waiting for you.</p>'}
+${cards.length ? `<h2>Waiting for your OK (${cards.length})</h2><form method="post" action="/approve" id="approve">${hidden('csrf', csrf)}${cards.join('')}<button data-busy="Approving…">Approve ${cards.length === 1 ? 'this post' : `${cards.length} posts`}</button></form>` : ready.length ? '' : '<p>Nothing is waiting for you.</p>'}
+${ready.length ? `<h2>For you to post on Reddit (${ready.length})</h2>${ready.map((p) => redditCard(p, media, csrf)).join('')}` : ''}
 ${scheduled.length ? `<h2>Going out</h2>${scheduled.join('')}` : ''}
 ${past.length ? `<h2>Recent</h2>${past.join('')}` : ''}`, { nav: true });
 }
@@ -185,7 +205,7 @@ export function legalPage(kind, config) {
 <h2>What it keeps</h2><p>The sign-in tokens each platform gives it (encrypted), your account names, your brand notes, your posts and their results, and files you add. It never sees your platform passwords, except a Bluesky app password, which is used once to sign in and is not kept. Videos and images are made on this server, and speech in your videos is turned into captions here, not by another company.</p>
 <h2>What it does with it</h2><p>Only what you ask: publishing your posts, reading your results and the comments on your posts. It does not sell or share your data, and does not use it to train AI models. Your AI app sees what you ask it to work on, under that app's own privacy terms.</p>
 <h2>Signing in</h2><p>Anyone who can sign in to one of your connected accounts can open your account here. Disconnect shared accounts you do not want to count.</p>
-<h2>Platforms</h2><p>YouTube features use YouTube API Services: see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. You can revoke access at <a href="https://myaccount.google.com/permissions">your Google account</a>.</p>
+<h2>Platforms</h2><p>Nothing is sent to Reddit from here. Open in Reddit takes your post's title and text to Reddit, where you press Post. YouTube features use YouTube API Services: see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. You can revoke access at <a href="https://myaccount.google.com/permissions">your Google account</a>.</p>
 <h2>Deleting</h2><p>Settings, then Delete everything, removes it all at once. Uploaded files are removed a few days after they are posted, or after a month if unused. Questions: ${contact}.</p>`,
     terms: `<h1>Terms</h1><p>This service is run by ${who}. You may use it for accounts you own or are allowed to manage.</p><p>You are responsible for what you publish and for following each platform's rules. No spam, fake engagement, impersonation or content you have no right to post.</p><p>It is provided as it is, without a promise that posts will always go out. You can stop using it and delete your data at any time. Questions: ${contact}.</p>`,
     'data-deletion': `<h1>Delete your data</h1><p>Sign in, open <a href="/settings">Settings</a> and use <strong>Delete everything</strong>. It removes your accounts, tokens, plans, posts and files from this server at once.</p><p>If you cannot sign in, contact ${contact}.</p>`,
@@ -199,6 +219,11 @@ const busy = (el) => { const label = el.querySelector('em') || el; el.dataset.wa
 for (const a of document.querySelectorAll('a[data-busy]')) a.addEventListener('click', () => busy(a));
 for (const form of document.querySelectorAll('form')) form.addEventListener('submit', () => { const b = form.querySelector('button[data-busy]'); if (b) busy(b); });
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+// Reddit's screen does not always take the text from the link, so opening it also copies the text.
+for (const a of document.querySelectorAll('a[data-copy]')) a.addEventListener('click', () => {
+  const hint = a.nextElementSibling;
+  navigator.clipboard?.writeText(a.dataset.copy).then(() => { hint.textContent = 'Press Post there. Your text is copied: paste it if the box is empty.'; }, () => {});
+});
 const approve = document.getElementById('approve');
 if (approve) {
   let day;

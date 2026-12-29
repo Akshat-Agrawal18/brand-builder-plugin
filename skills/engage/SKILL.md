@@ -11,4 +11,4 @@ description: Read comments and draft replies for approval. For "check my comment
 4. Replies in their voice, each different and about what that person said: `queue_posts` with `reply_to`. Every reply waits for approval, even on autopilot.
 5. Money, a job, a complaint, health or a partnership: theirs to answer. Tell them and offer a draft.
 
-No X replies (X bars AI reply bots without its written approval). Never send DMs, follow or like.
+No X replies (X bars AI reply bots without its written approval). Reddit comments are not read or sent from here; if they paste one, draft a reply for them to post. Never send DMs, follow or like.

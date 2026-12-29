@@ -12,8 +12,16 @@ Read from official pages, some as stored copies from October to December 2026. R
 | LinkedIn | Text, link, photos, video (your profile) | No | No | Sign-in lasts 60 days; personal results not open to these apps |
 | X | Text, photos, video | Yes | No | $0.015 per post, $0.20 with a link; no auto likes or bulk follows; AI reply bots need X's written approval |
 | Bluesky | Text, photos, video | Yes | Read, reply | App password sign-in (from general knowledge, not checked today) |
+| Reddit | Nothing is sent: it opens Reddit's post screen filled in and you press Post | No | No | No new API apps since 31 October 2026; public API access ends March 2027; no copies across communities |
 
 Changed recently: since 2 November 2026 YouTube no longer forces uploads from unverified apps to private.
+
+## Reddit
+
+- Apps now have to be built on Reddit's Developer Platform, which runs inside communities and is not a way to post from here.
+- Reddit counts identical or very similar content across communities as automated spam. The server refuses a repeated title, text, link or file for 30 days, and allows two posts a day.
+- Each community has its own rules (self-promotion, flair). Read them before posting.
+- The filled-in link (`/r/<community>/submit?type=...&title=...`) is not an official API. Title and link filling were reported working by other projects; text filling is reported as unreliable, so the text is also copied. Not tested with a signed-in account.
 
 ## Sources
 
@@ -30,3 +38,6 @@ Changed recently: since 2 November 2026 YouTube no longer forces uploads from un
 - https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
 - https://docs.x.com/x-api/getting-started/pricing
 - https://help.x.com/en/rules-and-policies/x-automation
+- https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026
+- https://support.reddithelp.com/hc/en-us/articles/42728983564564-Responsible-Builder-Policy
+- https://github.com/nygardk/react-share/pull/591 (title and link filling)
