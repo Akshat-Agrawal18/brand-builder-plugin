@@ -13,7 +13,7 @@ A plugin for AI agents that helps you build a personal brand. Say how you want t
 - **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
 - **Edit.** Trim your footage, cut pauses, crop to 9:16, add captions and music.
 - **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X (paid) and Bluesky.
-- **Instagram trial reels, collaborators and AI label.** Shown on the approval page before you say yes.
+- **Instagram trial reels, collaborators and AI label.** Shown on the approval page before you say yes. They need the online server, usually paid.
 - **LinkedIn swipeable documents.** Your slides become one PDF post.
 - **Reddit.** No sign-in. It writes the post and opens Reddit's post screen filled in; you press Post.
 - **Learn.** Reads results and comments where the platform allows it, compares each post with your own usual one, and keeps the numbers you read off LinkedIn.

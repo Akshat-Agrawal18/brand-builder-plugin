@@ -29,6 +29,8 @@ One topic per post. Say it in plain search words in the caption, on screen and i
 
 ## Tools in this plugin
 
+These need this plugin's own Instagram connection, so the server has to be online, **usually a paid host** (see `start`). The free vidIQ route does not take these options.
+
 - **Trial reel** (`options.format` `trial` or `trial_auto`): shown to non-followers first. For a bold idea or a second opening. Needs a public professional account; Instagram decides who gets trials. Change one thing between trials.
 - **Collaborators** (`options.collaborators`): the post shows on both profiles. Only people who already agreed.
 - **AI label:** `syntheticMedia` sets Instagram's own label. Unlabelled realistic AI media can lose recommendations.
