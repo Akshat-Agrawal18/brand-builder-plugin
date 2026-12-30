@@ -14,7 +14,7 @@ const frame = {
   kicker: z.string().max(60).optional().describe('small label above headline'),
   headline: z.string().max(220).optional().describe('under 9 words; *asterisk* 1-2 key words'),
   body: z.string().max(280).optional().describe('1-2 sentences'),
-  items: z.array(z.string().max(110)).max(6).optional().describe('list layout, up to 6'),
+  items: z.array(z.string().max(110)).max(6).optional().describe('list; chat: theirs first; terminal: "$ " lines type'),
   number: z.string().max(8).optional().describe('number layout, e.g. "73%"'),
   attribution: z.string().max(60).optional().describe('quote author, or handle on end card'),
   flood: z.boolean().default(false).describe('accent-colour fill, once per piece'),
@@ -28,23 +28,25 @@ const frame = {
 const scene = z.object({
   ...frame,
   seconds: z.number().min(1).max(60).optional().describe('card/photo length; default = reading time'),
+  say: z.string().max(220).optional().describe('timed captions'),
   start: z.number().min(0).optional().describe('cut source from, s'),
   end: z.number().positive().optional().describe('cut source to, s'),
   speed: z.number().min(0.5).max(2).default(1).describe('0.5-2'),
   mute: z.boolean().default(false),
   remove_silences: z.boolean().default(false).describe('jump-cut the pauses'),
-  motion: z.enum(['zoom_in', 'zoom_out', 'none']).default('zoom_in').describe('photo movement'),
-  title_seconds: z.number().min(1).max(30).optional().describe('footage title duration'),
+  motion: z.enum(['zoom_in', 'zoom_out', 'none']).default('zoom_in').describe('camera movement'),
+  title_seconds: z.number().min(1).max(30).optional().describe('title length'),
 });
 
 export const videoSpec = z.object({
   format: z.enum(Object.keys(FORMATS)).default('vertical'),
   scenes: z.array(scene).min(1).max(20),
-  transition: z.enum(['cut', 'fade']).default('cut'),
+  transition: z.enum(['cut', 'fade', 'slide', 'zoom']).default('cut'),
+  sound_effects: z.boolean().default(true),
   captions: z
     .union([z.literal('auto'), z.array(z.object({ from: z.number().min(0), to: z.number().positive(), text: z.string().max(200) })).max(200)])
     .optional()
-    .describe('"auto" transcribes speech, or lines timed on the output'),
+    .describe('"auto" transcribes, or lines timed on output'),
   music: z
     .object({
       style: z.enum(['calm', 'focus', 'upbeat']).describe('original, free to publish'),

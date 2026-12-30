@@ -46,6 +46,10 @@ export function makeMusic(styleName) {
   });
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
+  return toWav(out, 0.8 / peak);
+}
+
+function toWav(out, gain) {
   const wav = Buffer.alloc(44 + out.length * 2);
   wav.write('RIFF', 0);
   wav.writeUInt32LE(36 + out.length * 2, 4);
@@ -59,6 +63,33 @@ export function makeMusic(styleName) {
   wav.writeUInt16LE(16, 34);
   wav.write('data', 36);
   wav.writeUInt32LE(out.length * 2, 40);
-  out.forEach((v, i) => wav.writeInt16LE(Math.round((v / peak) * 0.8 * 32767), 44 + i * 2));
+  out.forEach((v, i) => wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v * gain)) * 32767), 44 + i * 2));
   return wav;
+}
+
+// Short sounds made from scratch, each placed at its moment in a track as long as the video.
+const EFFECTS = {
+  // Air moving past: noise whose brightness rises and falls.
+  whoosh: () => {
+    let low = 0;
+    return [0.42, (t, noise) => { const s = Math.sin((Math.PI * t) / 0.42); low += (noise - low) * (0.02 + 0.22 * s * s); return 0.55 * s * s * low; }];
+  },
+  pop: () => [0.11, (t) => 0.3 * Math.exp(-34 * t) * Math.min(1, t * 600) * Math.sin(2 * Math.PI * (480 * t + 2400 * t * t))],
+  key: () => {
+    let last = 0;
+    return [0.022, (t, noise) => { const high = noise - last; last = noise; return 0.09 * Math.exp(-260 * t) * high; }];
+  },
+  ding: () => [0.7, (t) => 0.16 * Math.exp(-6 * t) * Math.min(1, t * 300) * (Math.sin(2 * Math.PI * 1318.5 * t) + 0.5 * Math.sin(2 * Math.PI * 1975.5 * t))],
+};
+
+export function makeEffects(events, seconds) {
+  const out = new Float32Array(Math.ceil(seconds * RATE));
+  let seed = 11;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (const { kind, at } of events) {
+    const [length, wave] = EFFECTS[kind]();
+    const start = Math.round(at * RATE);
+    for (let i = 0; i < length * RATE && start + i < out.length; i++) if (start + i >= 0) out[start + i] += wave(i / RATE, noise());
+  }
+  return toWav(out, 1);
 }

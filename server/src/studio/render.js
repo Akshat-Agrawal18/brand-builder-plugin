@@ -4,12 +4,14 @@ import path from 'node:path';
 import { input } from './ffmpeg.js';
 import { prepare, svgAt, rasterise, grain, withBar } from './draw.js';
 import { compose, captionChunks, captionElements, readingSeconds } from './design.js';
+import { clean } from './type.js';
 import { palette } from './themes.js';
-import { makeMusic } from './music.js';
+import { makeMusic, makeEffects } from './music.js';
 import { FORMATS } from './spec.js';
 
 export const FPS = 30;
 export const FADE = 0.4;
+const JOINS = { fade: 'fade', slide: 'smoothup', zoom: 'zoomin' };
 export const MAX_SECONDS = 180;
 // The first frame doubles as the cover, so the opening scene starts with its headline already arriving.
 const HOOK = 0.95;
@@ -60,7 +62,7 @@ export function speakingParts(log, length) {
 const between = (parts) => parts.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
 
 // The scene's sound as a plain WAV of exactly the scene's length, and how long that is.
-async function prepareScene(ff, scene, media, dir, i) {
+async function prepareScene(ff, scene, media, dir, i, needed = 0) {
   const wav = path.join(dir, `sound${i}.wav`);
   const plan = { wav, speech: false };
   if (media?.kind === 'video') {
@@ -81,7 +83,8 @@ async function prepareScene(ff, scene, media, dir, i) {
       plan.speech = true;
     }
   } else {
-    plan.duration = onFrame(scene.seconds ?? readingSeconds(scene));
+    const spoken = scene.say ? scene.say.split(/\s+/).length * 0.36 + 0.9 : 0;
+    plan.duration = onFrame(scene.seconds ?? Math.min(20, Math.max(readingSeconds(scene), spoken, needed)));
   }
   if (!plan.speech) await ff.ffmpeg(['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', String(plan.duration), '-c:a', 'pcm_s16le', wav]);
   return plan;
@@ -102,7 +105,7 @@ export function wordsFromLines(lines, from, duration) {
   }).filter((w) => w.start >= -0.05 && w.start < duration);
 }
 
-function* frames({ layout, theme, size, duration, leaving, background, chunks, progress, lead = 0 }) {
+function* frames({ layout, theme, size, duration, leaving, background, chunks, progress, lead = 0, motion }) {
   // The progress line moves on every frame. It is drawn on top, so the rest of the frame is only redrawn when it changes.
   const bar = progress && layout.elements.find((e) => e.progress);
   const still = { ...layout, elements: layout.elements.filter((e) => !e.progress) };
@@ -111,13 +114,31 @@ function* frames({ layout, theme, size, duration, leaving, background, chunks, p
   const count = Math.round(duration * FPS);
   for (let i = 0; i < count; i++) {
     const time = i / FPS;
-    let scene = still;
+    // Drawn frames drift towards the viewer (or away), so nothing ever sits quite still.
+    const drift = 0.045 * (time / duration);
+    const push = layout.background && !layout.window && motion !== 'none' ? (motion === 'zoom_out' ? 1.045 - drift : 1 + drift) : 1;
+    let scene = { ...still, push };
     const chunk = chunks?.find((c) => time >= c.from && time < c.to);
-    if (chunk) scene = { ...still, elements: [...still.elements, ...captionElements(chunk, time, theme, size)] };
+    if (chunk) scene = { ...scene, elements: [...still.elements, ...captionElements(chunk, time, theme, size)] };
     const svg = svgAt(scene, time + lead, { ...size, background, duration: duration + lead, leaving });
     if (svg !== previous) { pixels = rasterise(svg); previous = svg; }
     yield bar ? withBar(pixels, size.width, bar.rect, (progress.from + time) / progress.total) : pixels;
   }
+}
+
+// Two soft lights drifting over the background colour, drawn small and scaled up.
+function backdrop(layout, { width, height }, duration, from) {
+  const [w, h] = [Math.round(width / 8), Math.round(height / 8)];
+  const t = `(T+${from.toFixed(3)})`;
+  const light = (x, y, spread) => `exp(-(pow(X-${w}*(${x})\,2)+pow(Y-${h}*(${y})\,2))/${Math.round((w * spread) ** 2)})`;
+  const one = light(`0.22+0.26*sin(${t}*0.7)`, `0.24+0.1*cos(${t}*0.5)`, 0.5);
+  const two = light(`0.8+0.2*cos(${t}*0.55)`, `0.74+0.1*sin(${t}*0.65)`, 0.6);
+  const channel = (i) => {
+    const base = parseInt(layout.background.slice(i, i + 2), 16);
+    const step = parseInt(layout.glow.slice(i, i + 2), 16) - base;
+    return `'${base}+(${step})*(0.26*${one}+0.16*${two})'`;
+  };
+  return `color=c=black:s=${w}x${h}:r=${FPS}:d=${duration + 1},format=gbrp,geq=r=${channel(1)}:g=${channel(3)}:b=${channel(5)},scale=${width}:${height}:flags=bicubic,format=rgb24[bg]`;
 }
 
 async function renderClip(ff, { layout, scene, media, plan, theme, size, leaving, chunks, progress, lead, out }) {
@@ -125,8 +146,13 @@ async function renderClip(ff, { layout, scene, media, plan, theme, size, leaving
   const duration = plan.duration;
   const count = Math.round(duration * FPS);
   const sound = input(plan.wav);
-  const art = frames({ layout, theme, size, duration, leaving, chunks, progress, lead, background: layout.window ? null : layout.background });
+  const moving = !layout.window && scene.motion !== 'none';
+  const art = frames({ layout, theme, size, duration, leaving, chunks, progress, lead, motion: scene.motion, background: layout.window || moving ? null : layout.background });
   const tail = ['-map', '[v]', '-map', '1:a', ...VIDEO, '-r', String(FPS), '-c:a', 'pcm_s16le', '-frames:v', String(count), '-t', String(duration), out];
+  if (moving) {
+    const filter = `${backdrop(layout, size, duration, progress.from)};[bg][0:v]overlay=0:0:format=rgb:alpha=premultiplied,${TO_VIDEO}[v]`;
+    return ff.pipe([...raw(width, height), ...sound, '-filter_complex', filter, ...tail], art);
+  }
 
   if (!layout.window) return ff.pipe([...raw(width, height), ...sound, '-filter_complex', `[0:v]${TO_VIDEO}[v]`, ...tail], art);
 
@@ -171,13 +197,13 @@ export async function together(limit, items, work) {
 
 async function join(ff, clips, durations, transition, dir) {
   const out = path.join(dir, 'joined.mkv');
-  if (transition === 'fade' && clips.length > 1) {
+  if (transition !== 'cut' && clips.length > 1) {
     let video = '[0:v]';
     let audio = '[0:a]';
     let length = durations[0];
     const steps = [];
     for (let i = 1; i < clips.length; i++) {
-      steps.push(`${video}[${i}:v]xfade=transition=fade:duration=${FADE}:offset=${(length - FADE).toFixed(3)}[v${i}]`);
+      steps.push(`${video}[${i}:v]xfade=transition=${JOINS[transition]}:duration=${FADE}:offset=${(length - FADE).toFixed(3)}[v${i}]`);
       steps.push(`${audio}[${i}:a]acrossfade=d=${FADE}[a${i}]`);
       video = `[v${i}]`;
       audio = `[a${i}]`;
@@ -193,7 +219,7 @@ async function join(ff, clips, durations, transition, dir) {
 }
 
 // Adds music and voice-over under any speech, and sets the loudness social apps expect.
-async function finish(ff, { joined, length, talking, music, voice, dir, out }) {
+async function finish(ff, { joined, length, talking, music, voice, effects, dir, out }) {
   const args = [...input(joined)];
   const steps = [];
   let speech = '[0:a]';
@@ -214,7 +240,13 @@ async function finish(ff, { joined, length, talking, music, voice, dir, out }) {
     else steps.push(`${speech}[mu]amix=inputs=2:duration=first:normalize=0[mix]`);
     mixed = '[mix]';
   }
-  const audible = talking || voice || music;
+  if (effects) {
+    args.push(...input(effects));
+    // Music takes one input of its own, so the effects come after whatever is already there.
+    steps.push(`[${inputs + (music ? 1 : 0)}:a]aresample=48000,aformat=channel_layouts=stereo,apad[fx];${mixed}[fx]amix=inputs=2:duration=first:normalize=0[all]`);
+    mixed = '[all]';
+  }
+  const audible = talking || voice || music || effects;
   if (audible) steps.push(`${mixed}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
   await ff.ffmpeg([
     ...args,
@@ -235,10 +267,11 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
   const style = { ...look, ...spec.look };
   const theme = palette(style.theme, style);
   const notes = [...theme.notes];
-  const fade = spec.transition === 'fade';
+  const fade = spec.transition !== 'cut';
   const clips = [];
   const durations = [];
   const layouts = [];
+  const events = [];
   let talking = false;
   let offset = 0;
 
@@ -262,7 +295,8 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
   let total = 0;
   for (const [i, scene] of spec.scenes.entries()) {
     progress?.(`sound for scene ${i + 1} of ${spec.scenes.length}`);
-    plans.push(await prepareScene(ff, scene, sources[i], dir, i));
+    const needed = (layouts[i].settled || 0) - (i === 0 ? HOOK : 0) + 1;
+    plans.push(await prepareScene(ff, scene, sources[i], dir, i, needed));
     total += plans[i].duration - (fade && i ? FADE : 0);
     if (total > MAX_SECONDS) throw new Error(`That is over ${MAX_SECONDS / 60} minutes. Make a shorter video.`);
   }
@@ -277,9 +311,16 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
       chunks = captionChunks(await transcribe(plan.wav));
     } else if (Array.isArray(spec.captions)) {
       chunks = captionChunks(wordsFromLines(spec.captions, offset, plan.duration));
+    } else if (scene.say) {
+      chunks = captionChunks(wordsFromLines([{ from: 0.2, to: Math.max(0.8, plan.duration - 0.35), text: clean(scene.say) }], 0, plan.duration));
     }
     talking ||= plan.speech;
     const out = path.join(dir, `clip${i}.mkv`);
+    if (i) events.push({ kind: 'whoosh', at: offset - 0.08 });
+    for (const s of layouts[i].sounds || []) {
+      const at = s.at - (i === 0 ? HOOK : 0);
+      if (at >= 0 && at < plan.duration) events.push({ kind: s.kind, at: offset + at });
+    }
     jobs.push({ layout: layouts[i], scene, media: sources[i], plan, theme, size, chunks, out, leaving: !fade && i < spec.scenes.length - 1, progress: { from: offset, total }, lead: i === 0 ? HOOK : 0 });
     clips.push(out);
     durations.push(plan.duration);
@@ -312,8 +353,14 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
     music = { path: wav, made: true, volume: spec.music.volume ?? 0.45 };
   }
 
+  let effects;
+  if (spec.sound_effects && events.length) {
+    effects = path.join(dir, 'effects.wav');
+    fs.writeFileSync(effects, makeEffects(events, length));
+  }
+
   const out = path.join(dir, 'final.mp4');
-  await finish(ff, { joined, length, talking, music, voice, dir, out });
+  await finish(ff, { joined, length, talking, music, voice, effects, dir, out });
 
   // Frames to check: each scene once it has settled.
   let at = 0;
@@ -338,7 +385,7 @@ export async function renderImages({ ff, spec, dir, media, look = {} }) {
     const source = slide.media_id ? media(slide.media_id) : null;
     if (source && source.kind !== 'image') throw new Error(`Slide ${i + 1}: only a photo can go in a still image.`);
     try {
-      return { layout: compose(slide, theme, size, { index: i, count, handle: style.handle, series: style.series, media: source?.kind }), source, slide };
+      return { layout: compose({ ...slide, say: undefined }, theme, size, { index: i, count, handle: style.handle, series: style.series, media: source?.kind }), source, slide };
     } catch (error) {
       throw new Error(`Slide ${i + 1}: ${error.message}`);
     }

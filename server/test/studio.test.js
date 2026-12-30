@@ -13,6 +13,7 @@ import { validate } from '../src/rules.js';
 import { fit } from '../src/studio/type.js';
 import { contrast, flood, palette, THEMES } from '../src/studio/themes.js';
 import { captionChunks, compose } from '../src/studio/design.js';
+import { makeEffects } from '../src/studio/music.js';
 import { speakingParts, wordsFromLines } from '../src/studio/render.js';
 import { tmpDir } from './helpers.js';
 
@@ -50,6 +51,8 @@ test('layouts keep type inside the frame in every shape', () => {
     { layout: 'list', headline: 'Then *cut*', items: ['The second accent colour', 'The third font', 'Words that only decorate', 'Borders'] },
     { layout: 'quote', headline: 'Space is where the eye rests.', attribution: 'A note' },
     { layout: 'end', headline: 'Save it for your *next* post.', body: 'New notes weekly.' },
+    { layout: 'chat', headline: 'Just *ask*', items: ['Make me a reel', 'Here it is. Check it first.'], say: 'Just ask.' },
+    { layout: 'terminal', headline: 'One *command*', items: ['$ make a reel about my app', 'Saved reel.mp4'] },
   ];
   for (const [width, height] of [[1080, 1920], [1080, 1350], [1080, 1080], [1920, 1080]]) {
     for (const spec of specs) {
@@ -61,6 +64,23 @@ test('layouts keep type inside the frame in every shape', () => {
     }
   }
   assert.throws(() => compose({ layout: 'photo', headline: 'x' }, theme, { width: 1080, height: 1350 }), /needs a photo/);
+});
+
+test('drawn screens time their own sounds, and captions keep a strip of their own', () => {
+  const theme = palette('ink');
+  const size = { width: 1080, height: 1920 };
+  const chat = compose({ layout: 'chat', items: ['Hi', 'Hello', 'Bye'], say: 'Three messages.' }, theme, size);
+  assert.deepEqual(chat.sounds.map((s) => s.kind), ['pop', 'pop', 'pop']);
+  assert.ok(chat.settled > chat.sounds.at(-1).at);
+  for (const { rect } of chat.elements) if (rect) assert.ok(rect.y + rect.h < size.height * 0.69);
+  const terminal = compose({ layout: 'terminal', items: ['$ make it', 'Done'] }, theme, size);
+  assert.ok(terminal.sounds.length > 2 && terminal.sounds.every((s) => s.kind === 'key'));
+  const figure = compose({ layout: 'number', number: '1,200+', headline: 'readers' }, theme, size);
+  const counting = figure.elements.find((e) => e.live);
+  assert.notEqual(counting.live(0.6).paths[0].d, counting.paths[0].d);
+  assert.deepEqual(counting.live(60), {});
+  const wav = makeEffects([{ kind: 'pop', at: 0.5 }, { kind: 'whoosh', at: -0.1 }, { kind: 'ding', at: 0.9 }], 1);
+  assert.equal(wav.length, 44 + 44100 * 2);
 });
 
 test('pauses, caption timing and sound files', () => {
@@ -145,6 +165,23 @@ test('footage is cut at the pauses, captioned, scored and saved as a social-read
   assert.ok(seconds > 5 && seconds < 6.3, `pause was not cut: ${seconds}`);
   const refused = await call('make_media', { kind: 'video', music: { media_id: added.data.media_id }, scenes: [{ headline: 'Hi there', seconds: 1 }] });
   assert.match(refused.error, /confirm/);
+  await client.close();
+});
+
+test('a reel is drawn from words alone: typed and chat screens, captions, sound and a new transition', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {
+  const { client, call } = await session();
+  const made = await call('make_media', {
+    kind: 'video', transition: 'zoom',
+    scenes: [
+      { layout: 'terminal', items: ['$ make it', 'Done'], say: 'One line.' },
+      { layout: 'chat', items: ['Hi', 'Hello'], say: 'Then ask.' },
+    ],
+  });
+  assert.equal(made.error, null);
+  const result = probe(made.data.saved_to);
+  assert.equal(result.streams.find((s) => s.codec_type === 'video').height, 1920);
+  assert.equal(result.streams.find((s) => s.codec_type === 'audio').codec_name, 'aac');
+  assert.ok(Number(result.format.duration) > 4);
   await client.close();
 });
 

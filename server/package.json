@@ -1,6 +1,6 @@
 {
   "name": "brand-builder-server",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "MCP server and web pages for planning, approving, publishing and measuring social posts through official platform APIs.",

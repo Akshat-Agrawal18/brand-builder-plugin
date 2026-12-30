@@ -52,7 +52,7 @@ const clip = (text, length) => (text.length > length ? `${text.slice(0, length -
 
 export function createMcpServer(ctx, userId, { local }) {
   const { config, store, accounts, posts, media } = ctx;
-  const server = new Server({ name: 'brand-builder', version: '0.7.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
+  const server = new Server({ name: 'brand-builder', version: '0.8.0' }, { capabilities: { tools: {} }, instructions: INSTRUCTIONS });
 
   const me = () => store.update((db) => store.user(db, userId));
   const pageUrl = (page) => `${config.publicUrl}/${page}${local ? `?k=${ctx.sessions.localKey()}` : ''}`;

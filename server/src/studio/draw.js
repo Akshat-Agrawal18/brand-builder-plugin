@@ -16,6 +16,9 @@ export const EXIT = 0.24;
  * background: colour to paint, or null to leave the frame clear so a picture shows through.
  */
 export function svgAt(scene, time, { width, height, background, duration, leaving, progress }) {
+  // A slow push of everything that is not pinned in place.
+  const push = scene.push || 1;
+  const moved = (shape) => (push === 1 ? shape : `<g transform="translate(${n(width / 2)} ${n(height * 0.46)}) scale(${push.toFixed(5)}) translate(${n(-width / 2)} ${n(-height * 0.46)})">${shape}</g>`);
   const unit = Math.min(width, height) / 1080;
   const defs = [];
   const body = [];
@@ -26,7 +29,8 @@ export function svgAt(scene, time, { width, height, background, duration, leavin
   }
   const out = leaving ? clamp((time - (duration - EXIT)) / EXIT) : 0;
 
-  scene.elements.forEach((element, i) => {
+  scene.elements.forEach((item, i) => {
+    const element = item.live ? { ...item, ...item.live(time) } : item;
     let opacity = 1;
     let dy = 0;
     let entering = false;
@@ -50,6 +54,7 @@ export function svgAt(scene, time, { width, height, background, duration, leavin
 
     let shape = '';
     if (element.progress && !progress) return;
+    if (!element.rect && !element.paths?.length) return;
     if (element.rect) {
       const r = element.progress ? { ...element.rect, w: element.rect.w * clamp((progress.from + time) / progress.total) } : element.rect;
       shape = `<rect x="${n(r.x)}" y="${n(r.y)}" width="${n(r.w)}" height="${n(r.h)}" rx="${n(r.r || 0)}" fill="${r.fill}" fill-opacity="${r.opacity ?? 1}"/>`;
@@ -68,7 +73,7 @@ export function svgAt(scene, time, { width, height, background, duration, leavin
       defs.push(`<clipPath id="c${i}"><rect x="${n(c.x)}" y="${n(c.y)}" width="${n(c.w)}" height="${n(c.h)}"/></clipPath>`);
       shape = `<g clip-path="url(#c${i})">${shape}</g>`;
     }
-    body.push(shape);
+    if (shape) body.push(element.pin ? shape : moved(shape));
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs>${defs.join('')}</defs>${body.join('')}</svg>`;
 }

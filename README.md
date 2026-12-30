@@ -4,7 +4,7 @@ A plugin for AI agents that helps you build a personal brand. Say how you want t
 
 It runs on your own computer. No server to rent, no posting service in between. Nothing goes out until you approve it.
 
-> **Status:** early version (0.7.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
+> **Status:** early version (0.8.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
 
 ![A post and two video frames made by the plugin](docs/images/made.jpg)
 
@@ -12,7 +12,7 @@ It runs on your own computer. No server to rent, no posting service in between. 
 
 - **Position and plan.** A few short questions, then a strategy, profile text to paste in and a week of posts.
 - **Platform playbooks.** How to write for Instagram and LinkedIn: openings, shapes, what gets shared, and which common claims are unconfirmed.
-- **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
+- **Make.** Finished Reels and shorts from words alone: moving backgrounds, chat and typing screens, transitions, timed captions, original music and sound effects, all drawn and synthesised by code. Carousels and covers too, in four themes.
 - **Edit.** If you give it footage: trim, cut pauses, crop to 9:16, add captions and music.
 - **Hand you what to post.** A page per platform with a Copy button for each text and the files beside it.
 - **Publish for you** on the platforms you connect, through their own APIs.
@@ -111,7 +111,7 @@ Everything stays in `~/.brand-builder` on your computer. Sign-in tokens are encr
 ## Limits
 
 - On-screen text supports the Latin alphabet only.
-- No AI-generated footage or talking avatars.
+- No AI-generated footage, filmed-looking people or places, talking avatars or spoken voice. Captions carry the words.
 - Captions and music have not been checked with a real speech model or by ear.
 - The Instagram upload, trial reels, collaborators and the AI label have only run against stand-in platforms. After your first trial reel, check in Instagram that it went out as a trial.
 - No comment-to-DM replies and no ads.

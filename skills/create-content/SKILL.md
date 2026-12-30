@@ -30,4 +30,4 @@ last   Payoff, one line of what next
 Scenes for make_media; caption: one line + 2-4 tags
 ```
 
-Make the video yourself with `make_media`: drawn type, motion and music. Never write a script that needs them to film or speak.
+Make the video yourself with `make_media` as the `studio` skill says: drawn screens, motion, timed captions, music and sound effects. Never write a script that needs them to film or speak.

@@ -5,7 +5,7 @@ import { contrast, flood } from './themes.js';
  * Layouts. One grid, one focal point, one accent. Motion follows reading order:
  * the headline leads, everything else supports, rules only fade.
  */
-export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'photo', 'footage', 'end'];
+export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'chat', 'terminal', 'photo', 'footage', 'end'];
 const LIGHT = '#F6F4EF';
 
 export function grid(width, height) {
@@ -87,7 +87,8 @@ function runningHead(g, ink, muted, { handle, series, index, count }, rule = tru
     elements.push({ rect: { x: g.x, y: g.head + 52 * g.u, w: g.w, h: Math.max(1.5, 1.6 * g.u), fill: ink, opacity: 0.18 }, static: true });
     elements.push({ rect: { x: g.x, y: g.head + 52 * g.u - 0.7 * g.u, w: g.w, h: 3 * g.u, fill: ink, opacity: 0.75 }, static: true, progress: true });
   }
-  return elements;
+  // The head stays put while the rest of the frame moves.
+  return elements.map((e) => ({ ...e, pin: true }));
 }
 
 function swipe(g, ink) {
@@ -138,7 +139,7 @@ const build = {
     const figure = clean(spec.number);
     if (!figure) throw new Error('The "number" layout needs a number, like "73%" or "3x".');
     const block = fit(figure, { face: t.grotesk ? 'grotesk' : 'serif', max: (g.wide ? 420 : 540) * g.u, min: 160 * g.u, width: g.w, lines: 1, tracking: -0.02 });
-    const parts = [{ height: block.height, gap: 72 * g.u, build: (y) => lines(block, { x: g.x, top: y, fill: c.accent }, mask(0.08)) }];
+    const parts = [{ height: block.height, gap: 72 * g.u, build: (y) => counting(figure, block, { x: g.x, top: y, fill: c.accent }) }];
     if (spec.kicker) {
       const kicker = t.kicker(spec.kicker);
       parts.unshift({ height: kicker.height, gap: 56 * g.u, build: (y) => lines(kicker, { x: g.x, top: y, fill: c.muted }, rise(0.02, g, 12)) });
@@ -222,6 +223,120 @@ const build = {
     return place(parts, g.top, g.bottom, 0.4);
   },
 
+  // Messages arrive one by one, the person's on the right and the answers on the left.
+  chat(spec, t, theme, g, c) {
+    const items = (spec.items || []).map(clean).filter(Boolean);
+    if (!items.length) throw new Error('The "chat" layout needs items: the messages, in order.');
+    const parts = column({ kicker: spec.kicker, headline: spec.headline }, t, theme, g, { ...c, max: 128, min: 56, maxLines: 3 });
+    if (parts.length) parts.at(-1).gap += 30 * g.u;
+    const pad = 34 * g.u;
+    const gap = 30 * g.u;
+    const room = g.bottom - g.top - parts.reduce((s, p) => s + p.height + p.gap, 0);
+    let size = g.wide ? 36 : 50;
+    let blocks;
+    for (;;) {
+      blocks = items.map((item) => t.body(item, size, g.w * 0.78 - pad * 2, 5));
+      if (blocks.reduce((s, b) => s + b.height + pad * 2 + gap, 0) <= room) break;
+      if (size <= 32) throw new Error('This chat is too long for one frame. Use fewer or shorter messages.');
+      size -= 2;
+    }
+    const onAccent = contrast('#11110F', c.accent) >= contrast('#F6F4EF', c.accent) ? '#11110F' : '#F6F4EF';
+    let at = 0.35;
+    blocks.forEach((block, i) => {
+      const mine = i % 2 === 0;
+      const when = mine ? at : at + 0.7;
+      const width = block.width + pad * 2;
+      const height = block.height + pad * 2;
+      const x = mine ? g.x + g.w - width : g.x;
+      parts.push({
+        height,
+        gap,
+        build: (y) => {
+          const move = rise(when, g, 26);
+          const bubble = { x, y, w: width, h: height, fill: mine ? c.accent : c.ink, r: 38 * g.u, opacity: mine ? 1 : 0.11 };
+          const dots = mine ? [] : [0, 1, 2].map((d) => ({ rect: { x: x + pad + d * 30 * g.u, y: y + pad, w: 17 * g.u, h: 17 * g.u, r: 9 * g.u, fill: c.ink, opacity: 0.45 }, anim: fade(when - 0.7 + d * 0.16), until: when - 0.05 }));
+          return [
+            ...dots,
+            { rect: bubble, anim: move, sound: { kind: 'pop', at: when } },
+            ...lines(block, { x: x + pad, top: y + pad, fill: mine ? onAccent : c.ink, emFill: mine ? onAccent : c.accent }, move),
+          ];
+        },
+      });
+      at = when + 0.55 + Math.min(1.2, items[i].length * 0.022);
+    });
+    return place(parts, g.top, g.bottom, 0.45);
+  },
+
+  // A terminal window: lines starting "$ " are typed key by key, the others print.
+  terminal(spec, t, theme, g, c) {
+    const items = (spec.items || []).map(clean).filter(Boolean);
+    if (!items.length) throw new Error('The "terminal" layout needs items: the lines on screen.');
+    const parts = column({ kicker: spec.kicker, headline: spec.headline }, t, theme, g, { ...c, max: 128, min: 56, maxLines: 3 });
+    if (parts.length) parts.at(-1).gap += 30 * g.u;
+    const pad = 44 * g.u;
+    const bar = 76 * g.u;
+    const inner = g.w - pad * 2;
+    const room = g.bottom - g.top - parts.reduce((s, p) => s + p.height + p.gap, 0) - bar - pad * 2;
+    let size = (g.wide ? 34 : 48) * g.u;
+    let rows;
+    for (;;) {
+      rows = items.map((item) => wrapRows(item, size, inner));
+      if (rows.flat().length * size * 1.65 <= room) break;
+      if (size <= 26 * g.u) throw new Error('This terminal has too many lines for one frame. Use fewer or shorter lines.');
+      size *= 0.94;
+    }
+    const leading = size * 1.65;
+    const height = bar + pad * 1.4 + rows.flat().length * leading;
+    const lit = contrast(theme.accent, '#0D0F14') >= 4.5 ? theme.accent : '#FFDB7A';
+    parts.push({
+      height,
+      gap: 0,
+      build: (y) => {
+        const out = [
+          { rect: { x: g.x, y, w: g.w, h: height, fill: '#0D0F14', r: 30 * g.u }, anim: rise(0.15, g, 30) },
+          ...['#FF5F57', '#FEBC2E', '#28C840'].map((fill, d) => ({ rect: { x: g.x + pad + d * 40 * g.u, y: y + 28 * g.u, w: 22 * g.u, h: 22 * g.u, r: 11 * g.u, fill }, anim: rise(0.15, g, 30) })),
+        ];
+        let at = 0.6;
+        let row = 0;
+        rows.forEach((wrapped, i) => {
+          const typed = /^[$>] /.test(items[i]);
+          wrapped.forEach((text) => {
+            const baseline = y + bar + pad * 0.4 + row * leading + size;
+            row++;
+            if (!typed) {
+              out.push({ paths: [{ d: pathFor(text, 'sans', size, 0, g.x + pad, baseline), fill: '#A7B0BD' }], anim: fade(at) });
+              return;
+            }
+            const from = at;
+            const chars = [...text];
+            const end = from + chars.length * KEY;
+            for (let k = 0; k < chars.length; k += 2) out.push({ paths: [], static: true, sound: { kind: 'key', at: from + k * KEY } });
+            out.push({
+              end,
+              live: (time) => {
+                const shown = chars.slice(0, Math.max(0, Math.ceil((time - from) / KEY))).join('');
+                const prompt = shown.match(/^[$>] ?/)?.[0] || '';
+                const x = g.x + pad;
+                const paths = [];
+                if (prompt) paths.push({ d: pathFor(prompt, 'sansBold', size, 0, x, baseline), fill: lit });
+                const rest = shown.slice(prompt.length);
+                const start = x + (prompt ? widthOf(prompt, 'sansBold', size) + (prompt.endsWith(' ') ? size * 0.25 : 0) : 0);
+                if (rest) paths.push({ d: pathFor(rest, 'sans', size, 0, start, baseline), fill: '#ECEAE4' });
+                const cursor = start + (rest ? widthOf(rest, 'sans', size) : 0) + size * 0.12;
+                if (time >= from && time < end + 0.3 && cursor < x + inner) paths.push({ d: `M${cursor} ${baseline - size * 0.82}h${size * 0.5}v${size}h${-size * 0.5}z`, fill: lit });
+                return { paths };
+              },
+            });
+            at = end;
+          });
+          at += typed ? 0.35 : 0.45;
+        });
+        return out;
+      },
+    });
+    return place(parts, g.top, g.bottom, 0.45);
+  },
+
   end(spec, t, theme, g, c) {
     const width = g.wide ? g.w * 0.8 : g.w;
     const parts = column({ kicker: spec.kicker, headline: spec.headline, body: spec.body }, t, theme, g, { ...c, width, max: 168, min: 68, maxLines: 4 });
@@ -242,12 +357,60 @@ const build = {
   },
 };
 
+const KEY = 0.045;
+
+function wrapRows(text, size, width) {
+  const rows = [];
+  let row = '';
+  for (const word of text.split(' ')) {
+    let piece = word;
+    const joined = row ? `${row} ${piece}` : piece;
+    if (widthOf(joined, 'sans', size) <= width) { row = joined; continue; }
+    if (row) rows.push(row);
+    // A word longer than the window is cut where it reaches the edge.
+    while (widthOf(piece, 'sans', size) > width) {
+      let n = piece.length - 1;
+      while (n > 1 && widthOf(piece.slice(0, n), 'sans', size) > width) n--;
+      rows.push(piece.slice(0, n));
+      piece = piece.slice(n);
+    }
+    row = piece;
+  }
+  if (row) rows.push(row);
+  return rows;
+}
+
+// A figure like "73%" or "12,400+" runs up to its value; anything else simply appears.
+function counting(figure, block, options) {
+  const [element] = lines(block, options, mask(0.08));
+  const found = figure.match(/^(\D*)(\d[\d,]*(?:\.\d+)?)(.*)$/);
+  if (!found) return [element];
+  const [, before, digits, after] = found;
+  const target = Number(digits.replaceAll(',', ''));
+  const places = digits.split('.')[1]?.length || 0;
+  const at = 0.25;
+  const length = 1.1;
+  element.end = at + length;
+  element.sound = { kind: 'ding', at: at + length - 0.1 };
+  element.live = (time) => {
+    const p = Math.min(1, Math.max(0, (time - at) / length));
+    if (p >= 1) return {};
+    const value = target * (1 - (1 - p) ** 3);
+    const text = before + value.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: digits.includes(',') }) + after;
+    const [now] = setBlock({ ...block, lines: [{ words: [[{ text, em: false }]], width: block.width, space: 0 }] }, options);
+    return { paths: now.paths };
+  };
+  return [element];
+}
+
 /**
  * One scene or slide.
  * Returns { elements, window, scrim }: window is where the person's photo or footage shows.
  */
 export function compose(spec, base, size, { index = 0, count = 1, handle, series, media } = {}) {
   const g = grid(size.width, size.height);
+  // Captions need their own strip, so the frame's content ends above it.
+  if (spec.say) g.bottom = Math.min(g.bottom, size.height * (g.tall ? 0.69 : 0.79) - 130 * g.u);
   const theme = spec.flood && !media ? flood(base) : base;
   const layout = spec.layout || (media === 'video' ? 'footage' : media === 'image' ? 'photo' : spec.items?.length ? 'list' : spec.number ? 'number' : 'statement');
   if ((layout === 'photo' || layout === 'footage') && !media) throw new Error(`The "${layout}" layout needs a photo or video (media_id).`);
@@ -302,7 +465,11 @@ export function compose(spec, base, size, { index = 0, count = 1, handle, series
 
   if (!build[layout]) throw new Error(`Unknown layout "${layout}".`);
   if (['cover', 'statement', 'end'].includes(layout) && !spec.headline) throw new Error(`The "${layout}" layout needs a headline.`);
-  return { layout, elements: [...head, ...build[layout](spec, t, theme, g, colours), ...tail], window: null, shade: false, background: theme.background };
+  const elements = [...head, ...build[layout](spec, t, theme, g, colours), ...tail];
+  // When everything has arrived, so the scene is never cut before it is read.
+  const settled = Math.max(0, ...elements.map((e) => e.end ?? (e.anim ? e.anim.at + e.anim.dur : 0)));
+  const sounds = elements.flatMap((e) => (e.sound ? [e.sound] : []));
+  return { layout, elements, window: null, shade: false, background: theme.background, glow: theme.accent, settled, sounds };
 }
 
 // Speech captions: a few words at a time on a dark plate, the spoken word picked out.
@@ -342,7 +509,7 @@ export function captionElements(chunk, time, theme, size) {
   return [
     { rect: { x: x - block.width / 2 - padX, y: top - padY, w: block.width + padX * 2, h: block.height + padY * 2 + 8 * g.u, fill: '#0E0E0C', opacity: 0.82, r: 20 * g.u }, static: true },
     ...setBlock(block, { x, top, align: 'centre', fill: LIGHT, emFill: accent }).map((line) => ({ paths: line.paths, static: true })),
-  ];
+  ].map((e) => ({ ...e, pin: true }));
 }
 
 // Seconds a viewer needs: time to take it in, plus the entrance.
