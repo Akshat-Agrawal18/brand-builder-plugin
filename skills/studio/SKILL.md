@@ -38,12 +38,30 @@ Fix any "Reel check" note in the result before showing it.
 
 For a product, show the product: `add_media` their screenshots, then `screen` scenes. `area` [x,y,w,h] picks a roughly square part so text is readable on a phone, `tap` [x,y] zooms in and circles a spot (shares of the whole screenshot, 0-1). `swap` crosses out the old (`items[0]`) and lands the new (`items[1]`). Screenshots must be real and hold nothing private.
 
+## A voiceover
+
+Set `voice: "auto"` (or a Kokoro voice id such as `am_michael`, `af_heart`, `bm_george`). Each scene then lasts as long as its line. Spell a hard name the way it sounds: `[Akshat|Uck-shut]` shows the first and reads the second. Write numbers as words. It is a machine voice, not theirs: never call it theirs. If the result says the basic voice was used, tell them and give the one install line.
+
+## The character hook (after "the Kumar method")
+
+A film-trailer treatment of a plain claim, told in short calm lines. Use `punch` scenes (`headline` 1-3 words, `say` the line), `music.style: "tense"`, and a dark look. `media_id` on `punch` puts their logo or cut-out in red backlight as the character.
+
+1. **Address:** "This is a message to every ..." a group people recognise.
+2. **Name:** their own.
+3. **Plain truth:** an ordinary fact about them that makes the next line unlikely.
+4. **Proof:** real `screen` scenes.
+5. **Mission:** what they are coming for, something they could fail at. `flash: true` on this turn.
+6. **Human beat:** one honest weakness, said straight.
+7. **Button:** three words or fewer, and the one ask.
+
+Write every line new for them; a copied script reads as a knock-off. Every claim true. No invented person or backstory.
+
 ## A complete reel from words alone
 
 No footage needed. Make every reel finished:
 
 - Mix the screens: `chat` (a conversation typing itself; `items` alternate, the asker first), `terminal` (`items`; lines starting `$ ` type key by key), `number` (counts up), `list`, `cover`, `end`. A screen shows an example, so never invent a customer's message, a result or a figure.
-- Give each scene `say`: one or two short sentences, shown word by word as captions. There is no spoken voice, so never tell them there is.
+- Give each scene `say`: one short sentence, shown word by word as captions, and read aloud when `voice` is "auto".
 - `transition: "slide"` and `music.style`. Sound effects, moving backgrounds and a slow camera push come by default.
 - Drawn screens are examples; `screen` shows their real ones. No filmed people or places.
 
@@ -68,4 +86,4 @@ No footage needed. Make every reel finished:
 
 Judge the preview before showing them: headline readable as a thumbnail? A stranded word or cramped text? A face or subject cut off or covered? Would frame one stop a scroll? If not, shorten the words or change layout and render again. Then show them, and queue only what they liked. Label realistic AI-made or altered media `syntheticMedia`; designed type and graphics don't need it.
 
-**Say plainly:** it does graphics, type, drawn chat and terminal screens, cuts and transitions, captions, music and sound effects. No spoken voice, filmed-looking footage or talking avatar. On-screen text must be in a Latin alphabet.
+**Say plainly:** it does graphics, type, drawn chat and terminal screens, cuts and transitions, captions, music and sound effects. No copy of their voice, filmed-looking footage or talking avatar. On-screen text must be in a Latin alphabet.

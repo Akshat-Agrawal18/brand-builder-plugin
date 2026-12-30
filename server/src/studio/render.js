@@ -5,12 +5,14 @@ import { input } from './ffmpeg.js';
 import { prepare, svgAt, rasterise, grain, withBar } from './draw.js';
 import { compose, captionChunks, captionElements, readingSeconds } from './design.js';
 import { clean } from './type.js';
+import { shownText, spokenText } from './voice.js';
 import { palette } from './themes.js';
 import { makeMusic, makeEffects } from './music.js';
 import { FORMATS } from './spec.js';
 
 export const FPS = 30;
 export const FADE = 0.4;
+const VOICE_LEAD = 0.22;
 const JOINS = { fade: 'fade', slide: 'smoothup' };
 export const MAX_SECONDS = 180;
 // The first frame doubles as the cover, so the opening scene starts with its headline already arriving.
@@ -62,7 +64,7 @@ export function speakingParts(log, length) {
 const between = (parts) => parts.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
 
 // The scene's sound as a plain WAV of exactly the scene's length, and how long that is.
-async function prepareScene(ff, scene, media, dir, i, needed = 0) {
+async function prepareScene(ff, scene, media, dir, i, needed = 0, voice) {
   const wav = path.join(dir, `sound${i}.wav`);
   const plan = { wav, speech: false };
   if (media?.kind === 'video') {
@@ -82,6 +84,12 @@ async function prepareScene(ff, scene, media, dir, i, needed = 0) {
       await ff.ffmpeg([...input(media.path, '-ss', String(start), '-t', String(length)), '-vn', '-af', filter, '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', wav]);
       plan.speech = true;
     }
+  } else if (voice) {
+    // The voice sets the pace: the scene lasts as long as its line, or as long as its motion needs.
+    plan.voiced = (await ff.probe(voice)).duration;
+    plan.duration = onFrame(Math.max(scene.seconds ?? 0, plan.voiced + VOICE_LEAD + 0.3, needed));
+    await ff.ffmpeg([...input(voice), '-af', `loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,adelay=${VOICE_LEAD * 1000}:all=1,apad`, '-ac', '2', '-t', String(plan.duration), '-c:a', 'pcm_s16le', wav]);
+    return plan;
   } else {
     const spoken = scene.say ? scene.say.split(/\s+/).length * 0.36 + 0.9 : 0;
     plan.duration = onFrame(scene.seconds ?? Math.min(20, Math.max(readingSeconds(scene), spoken, needed)));
@@ -121,7 +129,7 @@ function* frames({ layout, theme, size, duration, leaving, background, chunks, p
     const push = layout.background && !layout.window && motion !== 'none' ? (motion === 'zoom_out' ? 1.045 - drift : 1 + drift) + punch : 1;
     let scene = { ...still, push };
     const chunk = chunks?.find((c) => time >= c.from && time < c.to);
-    if (chunk) scene = { ...scene, elements: [...still.elements, ...captionElements(chunk, time, theme, size)] };
+    if (chunk) scene = { ...scene, elements: [...still.elements, ...captionElements(chunk, time, theme, size, layout.captionAt)] };
     const svg = svgAt(scene, time + lead, { ...size, background, duration: duration + lead, leaving });
     if (svg !== previous) { pixels = rasterise(svg); previous = svg; }
     yield bar ? withBar(pixels, size.width, bar.rect, (progress.from + time) / progress.total) : pixels;
@@ -148,8 +156,8 @@ async function renderClip(ff, { layout, scene, media, plan, theme, size, leaving
   const duration = plan.duration;
   const count = Math.round(duration * FPS);
   const sound = input(plan.wav);
-  const moving = !layout.window && scene.motion !== 'none';
-  const art = frames({ layout, theme, size, duration, leaving, chunks, progress, lead, motion: scene.motion, background: layout.window || moving ? null : layout.background });
+  const moving = !layout.window && !layout.figure && scene.motion !== 'none';
+  const art = frames({ layout, theme, size, duration, leaving, chunks, progress, lead, motion: scene.motion, background: layout.window || layout.figure || moving ? null : layout.background });
   const tail = ['-map', '[v]', '-map', '1:a', ...VIDEO, '-r', String(FPS), '-c:a', 'pcm_s16le', '-frames:v', String(count), '-t', String(duration), out];
   if (layout.camera) {
     const { x, y, w, h } = windowOf(layout);
@@ -162,6 +170,17 @@ async function renderClip(ff, { layout, scene, media, plan, theme, size, leaving
     const move = `${eased};`;
     const chain = `[2:v]crop=iw*${aw}:ih*${ah}:iw*${ax}:ih*${ay},scale=${w * 3}:${h * 3}:flags=lanczos,zoompan=z='${move}1+${(zoom - 1).toFixed(3)}*ld(1)':x='${move}iw*(0.5+${(fx - 0.5).toFixed(4)}*ld(1))-iw/zoom/2':y='${move}ih*(0.5+${(fy - 0.5).toFixed(4)}*ld(1))-ih/zoom/2':d=${count}:s=${w}x${h}:fps=${FPS},format=rgb24[m]`;
     const filter = `${backdrop(layout, size, duration, progress.from)};${chain};[bg][m]overlay=${x}:${y}:format=rgb:eof_action=repeat[under];[under][0:v]overlay=0:0:format=rgb:alpha=premultiplied:eof_action=repeat,${TO_VIDEO}[v]`;
+    return ff.pipe([...raw(width, height), ...sound, ...input(media.path), '-filter_complex', filter, ...tail], art);
+  }
+  if (layout.figure) {
+    // Their logo or cut-out as a figure lit from behind: a red glow, a bright rim, the body left in shadow.
+    const { x, y, w, h } = layout.figure;
+    const lift = `${y}+${Math.round(h / 60)}*sin((t+${progress.from.toFixed(3)})*2)`;
+    const pad = Math.round(w * 0.2);
+    const tone = (r, g, b) => `lutrgb=r='${r}':g='${g}':b='${b}'`;
+    const chain = `[2:v]format=rgba,scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w + pad * 2}:${h + pad * 2}:(ow-iw)/2:(oh-ih)/2:color=black@0,split=3[a][b][c];[a]${tone(255, 46, 28)},gblur=sigma=${Math.round(w / 14)}[glow];[b]${tone(255, 96, 70)}[rim];[c]${tone('if(gt(val,200),255,val*0.1)', 'if(gt(val,200),48,val*0.1)', 'if(gt(val,200),30,val*0.12)')}[body]`;
+    const at = (dx) => `x=${x - pad + dx}:y='${lift}-${pad}+${dx}':format=rgb:eof_action=repeat`;
+    const filter = `${backdrop(layout, size, duration, progress.from)};${chain};[bg][glow]overlay=${at(0)}[one];[one][rim]overlay=${at(-6)}[two];[two][body]overlay=${at(0)}[under];[under][0:v]overlay=0:0:format=rgb:alpha=premultiplied:eof_action=repeat,${TO_VIDEO}[v]`;
     return ff.pipe([...raw(width, height), ...sound, ...input(media.path), '-filter_complex', filter, ...tail], art);
   }
   if (moving) {
@@ -289,7 +308,7 @@ export function playbook(spec, seconds) {
  * media(id) resolves a media_id to { path, kind } for this person.
  * transcribe(wav) returns timed words, or throws with advice.
  */
-export async function renderVideo({ ff, spec, dir, media, transcribe, look = {}, progress }) {
+export async function renderVideo({ ff, spec, dir, media, transcribe, speak, look = {}, progress }) {
   await prepare();
   const [width, height] = FORMATS[spec.format];
   const size = { width, height };
@@ -320,12 +339,25 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
     }
   });
 
+  // The script is read first, because each scene lasts as long as its line.
+  const voiced = spec.scenes.map((scene, i) => Boolean(spec.voice && scene.say && sources[i]?.kind !== 'video'));
+  const voices = [];
+  if (voiced.some(Boolean)) {
+    progress?.('reading the script aloud');
+    const made = await speak(spec.scenes.filter((_, i) => voiced[i]).map((s) => spokenText(s.say)), { voice: spec.voice, dir });
+    if (made.note) notes.push(made.note);
+    let next = 0;
+    voiced.forEach((yes, i) => { if (yes) voices[i] = made.files[next++]; });
+  }
+  if (spec.voice && !voiced.some(Boolean)) notes.push('No voiceover: give each scene a "say".');
+
   const plans = [];
   let total = 0;
   for (const [i, scene] of spec.scenes.entries()) {
     progress?.(`sound for scene ${i + 1} of ${spec.scenes.length}`);
-    const needed = (layouts[i].settled || 0) - (i === 0 ? HOOK : 0) + (layouts[i].camera ? 1.4 : 1);
-    plans.push(await prepareScene(ff, scene, sources[i], dir, i, needed));
+    const pause = voices[i] ? 0.4 : layouts[i].camera ? 1.4 : 1;
+    const needed = (layouts[i].settled || 0) - (i === 0 ? HOOK : 0) + pause;
+    plans.push(await prepareScene(ff, scene, sources[i], dir, i, needed, voices[i]));
     total += plans[i].duration - (fade && i ? FADE : 0);
     if (total > MAX_SECONDS) throw new Error(`That is over ${MAX_SECONDS / 60} minutes. Make a shorter video.`);
   }
@@ -341,13 +373,15 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
     } else if (Array.isArray(spec.captions)) {
       chunks = captionChunks(wordsFromLines(spec.captions, offset, plan.duration));
     } else if (scene.say) {
-      chunks = captionChunks(wordsFromLines([{ from: 0.2, to: Math.max(0.8, plan.duration - 0.35), text: clean(scene.say) }], 0, plan.duration));
+      const [from, to] = plan.voiced ? [VOICE_LEAD, VOICE_LEAD + plan.voiced] : [0.2, Math.max(0.8, plan.duration - 0.35)];
+      chunks = captionChunks(wordsFromLines([{ from, to, text: clean(shownText(scene.say)) }], 0, plan.duration));
     }
-    talking ||= plan.speech;
+    talking ||= plan.speech || Boolean(plan.voiced);
     const out = path.join(dir, `clip${i}.mkv`);
-    events.push(i ? { kind: 'whoosh', at: offset - 0.08 } : { kind: 'hit', at: 0 });
+    if (i) events.push({ kind: 'whoosh', at: offset - 0.08 });
+    else if (!layouts[0].sounds?.some((s) => s.kind === 'hit')) events.push({ kind: 'hit', at: 0 });
     for (const s of layouts[i].sounds || []) {
-      const at = s.at - (i === 0 ? HOOK : 0);
+      const at = Math.max(s.kind === 'hit' ? 0 : -1, s.at - (i === 0 ? HOOK : 0));
       if (at >= 0 && at < plan.duration) events.push({ kind: s.kind, at: offset + at });
     }
     jobs.push({ layout: layouts[i], scene, media: sources[i], plan, theme, size, chunks, out, leaving: !fade && i < spec.scenes.length - 1, progress: { from: offset, total }, lead: i === 0 ? HOOK : 0 });
@@ -379,7 +413,8 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
   } else if (spec.music?.style) {
     const wav = path.join(dir, 'music.wav');
     fs.writeFileSync(wav, makeMusic(spec.music.style));
-    music = { path: wav, made: true, volume: spec.music.volume ?? 0.45 };
+    // Under a voice the music sits well back, so every word stays clear.
+    music = { path: wav, made: true, volume: spec.music.volume ?? (voices.length ? 0.11 : 0.45) };
   }
 
   let effects;
@@ -414,6 +449,7 @@ export async function renderImages({ ff, spec, dir, media, look = {} }) {
     const source = slide.media_id ? media(slide.media_id) : null;
     if (source && source.kind !== 'image') throw new Error(`Slide ${i + 1}: only a photo can go in a still image.`);
     try {
+      if (slide.layout === 'punch' && slide.media_id) throw new Error(`Slide ${i + 1}: a picture in "punch" is for video.`);
       if (slide.layout === 'screen') throw new Error(`Slide ${i + 1}: "screen" is for video. Use "photo" for a still.`);
       return { layout: compose({ ...slide, say: undefined }, theme, size, { index: i, count, handle: style.handle, series: style.series, media: source?.kind }), source, slide };
     } catch (error) {

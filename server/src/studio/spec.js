@@ -28,7 +28,8 @@ const frame = {
 const scene = z.object({
   ...frame,
   seconds: z.number().min(1).max(60).optional().describe('card/photo length; default = reading time'),
-  say: z.string().max(220).optional().describe('timed captions'),
+  say: z.string().max(220).optional().describe('timed captions; [word|sound] fixes pronunciation'),
+  flash: z.boolean().default(false),
   area: z.array(z.number().min(0).max(1)).length(4).optional().describe('screen: part shown [x,y,w,h] 0-1'),
   tap: z.array(z.number().min(0).max(1)).length(2).optional().describe('screen: spot to zoom to [x,y]'),
   start: z.number().min(0).optional().describe('cut source from, s'),
@@ -45,13 +46,14 @@ export const videoSpec = z.object({
   scenes: z.array(scene).min(1).max(20),
   transition: z.enum(['cut', 'fade', 'slide']).default('cut'),
   sound_effects: z.boolean().default(true),
+  voice: z.string().max(24).optional().describe('reads each "say" aloud: "auto" or a voice id'),
   captions: z
     .union([z.literal('auto'), z.array(z.object({ from: z.number().min(0), to: z.number().positive(), text: z.string().max(200) })).max(200)])
     .optional()
     .describe('"auto" transcribes, or lines timed on output'),
   music: z
     .object({
-      style: z.enum(['calm', 'focus', 'upbeat']).describe('original, free to publish'),
+      style: z.enum(['calm', 'focus', 'upbeat', 'tense']).describe('original, free to publish'),
       media_id: z.string().describe('their own audio instead'),
       rights_confirmed: z.boolean().describe('true only after they confirm they may publish that audio'),
       volume: z.number().min(0).max(1),

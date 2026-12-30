@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomId } from '../store.js';
 import { asset, exec, ffmpegTools, input, INSTALL_HINT } from './ffmpeg.js';
 import { renderVideo, renderImages, contactSheet, speakingParts } from './render.js';
+import { voiceTools } from './voice.js';
 
 export const CAPTION_HINT = 'Automatic captions need the free faster-whisper speech model, installed once with "pip install faster-whisper". Or give the caption lines yourself.';
 
@@ -32,6 +33,7 @@ export function studioService(ctx) {
   const jobs = new Map();
   let queue = Promise.resolve();
   let speech;
+  const speak = voiceTools(env, config.dataDir);
 
   const python = () => env.BB_WHISPER_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   const script = () => env.BB_WHISPER_SCRIPT || asset('tools/transcribe.py');
@@ -110,7 +112,7 @@ export function studioService(ctx) {
       if (spec.captions === 'auto' && !(await canTranscribe())) throw new Error(CAPTION_HINT);
       const profile = store.read().users[userId]?.profile;
       return start(userId, 'video', async (dir, progress) => {
-        const result = await renderVideo({ ff, spec, dir, media: resolve(userId), transcribe, look: profile?.look, progress });
+        const result = await renderVideo({ ff, spec, dir, media: resolve(userId), transcribe, speak, look: profile?.look, progress });
         const sheet = await contactSheet({ ff, result, dir });
         return {
           ...keep(userId, result.file, `${spec.name || 'video'}.mp4`, local),

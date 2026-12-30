@@ -14,6 +14,7 @@ import { fit } from '../src/studio/type.js';
 import { contrast, flood, palette, THEMES } from '../src/studio/themes.js';
 import { captionChunks, compose } from '../src/studio/design.js';
 import { makeEffects } from '../src/studio/music.js';
+import { shownText, spokenText } from '../src/studio/voice.js';
 import { playbook, speakingParts, wordsFromLines } from '../src/studio/render.js';
 import { tmpDir } from './helpers.js';
 
@@ -103,6 +104,19 @@ test('a screenshot scene keeps its window in the frame and marks the spot; old i
   assert.equal(playbook({ format: 'vertical', scenes: [{}, { layout: 'end', headline: 'Bye' }] }, 90).length, 3);
 });
 
+test('a punch frame is one giant word on a dark stage, with their cut-out lit from behind', () => {
+  const size = { width: 1080, height: 1920 };
+  const scene = compose({ layout: 'punch', headline: 'Zero *budget*', flash: true, say: 'No money.' }, palette('paper'), size, { media: 'image', source: { width: 600, height: 700 } });
+  assert.equal(scene.background, '#0A0A0C');
+  assert.ok(scene.figure.y + scene.figure.h < size.height * 0.69);
+  assert.deepEqual(scene.sounds.map((s) => s.kind), ['hit']);
+  const flash = scene.elements.find((e) => e.live);
+  assert.ok(flash.live(0).rect.opacity > 0.9);
+  assert.equal(flash.live(1).rect, null);
+  assert.equal(shownText('[Akshat|Uck-shut] *here*'), 'Akshat *here*');
+  assert.equal(spokenText('[Akshat|Uck-shut] *here*'), 'Uck-shut here');
+});
+
 test('pauses, caption timing and sound files', () => {
   const log = 'silence_start: 0\nsilence_end: 1\nsilence_start: 3\nsilence_end: 5\n';
   const parts = speakingParts(log, 6);
@@ -122,7 +136,12 @@ async function session() {
   // A stand-in for the speech model, so the test needs no download.
   const fake = path.join(dataDir, 'speech.mjs');
   fs.writeFileSync(fake, `console.log(JSON.stringify({ segments: [{ start: 0.2, end: 1.6, text: '', words: [{ start: 0.2, end: 0.8, word: 'Hello' }, { start: 0.9, end: 1.6, word: 'there.' }] }] }));`);
-  const config = loadConfig({ ...process.env, BB_WHISPER_PYTHON: process.execPath, BB_WHISPER_SCRIPT: fake }, { dataDir, port: 0, publicUrl: 'http://localhost:8787' });
+  // And one for the voice: a second of tone for every line it is asked to read.
+  const voice = path.join(dataDir, 'voice.cjs');
+  fs.writeFileSync(voice, `const fs = require('fs'); const job = JSON.parse(fs.readFileSync(process.argv[2]));
+    for (const line of job.lines) require('child_process').execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=300:d=3', line.out]);
+    fs.writeFileSync(${JSON.stringify(path.join(dataDir, 'said.json'))}, JSON.stringify(job.lines.map((l) => l.text)));`);
+  const config = loadConfig({ ...process.env, BB_WHISPER_PYTHON: process.execPath, BB_WHISPER_SCRIPT: fake, BB_TTS_PYTHON: process.execPath, BB_TTS_SCRIPT: voice }, { dataDir, port: 0, publicUrl: 'http://localhost:8787' });
   const ctx = createContext(config);
   const server = createMcpServer(ctx, 'owner', { local: true });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -199,13 +218,17 @@ test('a reel is drawn from words alone: typed and chat screens, captions, sound 
       { layout: 'terminal', items: ['$ make it', 'Done'], say: 'One line.' },
       { layout: 'chat', items: ['Hi', 'Hello'], say: 'Then ask.' },
       { layout: 'screen', media_id: added.data.media_id, headline: 'See it', tap: [0.5, 0.5] },
+      { layout: 'punch', media_id: added.data.media_id, headline: 'Clear?', flash: true, say: 'My name is [Akshat|Uck-shut].' },
     ],
+    voice: 'auto',
   });
   assert.equal(made.error, null);
   const result = probe(made.data.saved_to);
   assert.equal(result.streams.find((s) => s.codec_type === 'video').height, 1920);
   assert.equal(result.streams.find((s) => s.codec_type === 'audio').codec_name, 'aac');
-  assert.ok(Number(result.format.duration) > 4);
+  // Each voiced scene lasts at least as long as its line, and the voice reads the spelling meant for it.
+  assert.ok(Number(result.format.duration) > 9);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'said.json'))), ['One line.', 'Then ask.', 'My name is Uck-shut.']);
   await client.close();
 });
 
@@ -216,7 +239,8 @@ test('the tools stay cheap to carry and still refuse what they refused', async (
   // 0.6.0 raised it from 9500 for log_results, trial reels, collaborators and document posts.
   const size = client.getInstructions().length + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;
   // 0.8.0 raised it from 10200 for drawn screens, screenshot scenes and captions from a scene's words.
-  assert.ok(size < 10500, `tools and instructions are ${size} characters`);
+  // and from 10500 for the voiceover.
+  assert.ok(size < 10800, `tools and instructions are ${size} characters`);
   for (const [args, problem] of [
     [{ kind: 'images', scenes: Array(11).fill({ headline: 'x' }) }, /scenes/],
     [{ kind: 'video', scenes: [{ headline: 'x'.repeat(221) }] }, /scenes\.0\.headline/],

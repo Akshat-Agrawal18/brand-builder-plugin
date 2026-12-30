@@ -5,6 +5,8 @@ const STYLES = {
   calm: { bpm: 72, kick: false, hat: false, pluck: true },
   focus: { bpm: 86, kick: true, hat: true, pluck: true, soft: true },
   upbeat: { bpm: 116, kick: true, hat: true, pluck: false },
+  // Low minor chords for a trailer mood.
+  tense: { bpm: 92, kick: true, hat: true, pluck: false, soft: true, chords: [[45, 48, 52], [45, 48, 52], [41, 45, 48], [43, 47, 50]] },
 };
 const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]];
 const hz = (note) => 440 * 2 ** ((note - 69) / 12);
@@ -21,7 +23,7 @@ export function makeMusic(styleName) {
     const start = Math.round(at * RATE);
     for (let i = 0; i < length * RATE; i++) out[(start + i) % out.length] += wave(i / RATE);
   };
-  CHORDS.forEach((chord, index) => {
+  (style.chords || CHORDS).forEach((chord, index) => {
     const at = index * bar;
     for (const note of chord) {
       const f = hz(note);

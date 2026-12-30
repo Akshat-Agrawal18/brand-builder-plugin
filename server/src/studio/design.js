@@ -5,7 +5,7 @@ import { contrast, flood } from './themes.js';
  * Layouts. One grid, one focal point, one accent. Motion follows reading order:
  * the headline leads, everything else supports, rules only fade.
  */
-export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'chat', 'terminal', 'swap', 'screen', 'photo', 'footage', 'end'];
+export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'chat', 'terminal', 'swap', 'screen', 'punch', 'photo', 'footage', 'end'];
 const LIGHT = '#F6F4EF';
 
 export function grid(width, height) {
@@ -375,6 +375,28 @@ const build = {
     return place(parts, g.top, g.bottom, 0.45);
   },
 
+  // One giant word for the line being said, the way a film trailer titles a claim.
+  punch(spec, t, theme, g, c) {
+    const word = clean(spec.headline).replaceAll('*', '').toUpperCase();
+    if (!word) throw new Error('The "punch" layout needs a headline of one to three words.');
+    const top = c.figure ? c.figure.y + c.figure.h + 10 * g.u : g.top;
+    const small = spec.kicker && t.kicker(spec.kicker);
+    const height = g.bottom - top - (small ? small.height + 30 * g.u : 0) - 30 * g.u;
+    const block = fit(word, { face: 'grotesk', emFace: 'grotesk', max: (c.figure ? 230 : 310) * g.u, min: 70 * g.u, width: g.w, height, lines: c.figure ? 2 : 3, leading: 0.98, tracking: -0.025 });
+    const parts = [];
+    if (small) parts.push({ height: small.height, gap: 30 * g.u, build: (y) => setBlock(small, { x: g.width / 2, top: y, align: 'centre', fill: c.ink }).map((line) => ({ paths: line.paths, anim: fade(0) })) });
+    parts.push({
+      height: block.height,
+      gap: 0,
+      build: (y) => setBlock(block, { x: g.width / 2, top: y, align: 'centre', fill: c.accent }).map((line, i) => ({
+        paths: line.paths,
+        anim: { kind: 'pop', at: i * 0.07, dur: 0.3, cx: line.left + line.width / 2, cy: line.baseline - block.size * 0.34 },
+        sound: i ? undefined : { kind: 'hit', at: 0 },
+      })),
+    });
+    return place(parts, top, g.bottom, c.figure ? 0.3 : 0.5);
+  },
+
   end(spec, t, theme, g, c) {
     const width = g.wide ? g.w * 0.8 : g.w;
     const parts = column({ kicker: spec.kicker, headline: spec.headline, body: spec.body }, t, theme, g, { ...c, width, max: 168, min: 68, maxLines: 4 });
@@ -448,11 +470,14 @@ function counting(figure, block, options) {
 export function compose(spec, base, size, { index = 0, count = 1, handle, series, media, source } = {}) {
   const g = grid(size.width, size.height);
   // Captions need their own strip, so the frame's content ends above it.
-  if (spec.say) g.bottom = Math.min(g.bottom, size.height * (g.tall ? 0.69 : 0.79) - 130 * g.u);
-  const theme = spec.flood && !media ? flood(base) : base;
+  const captionAt = media === 'image' && spec.layout === 'screen' && g.tall ? 0.77 : undefined;
+  if (spec.say) g.bottom = Math.min(g.bottom, size.height * (captionAt ?? (g.tall ? 0.69 : 0.79)) - 130 * g.u);
+  // A punch frame is always a dark stage with red light, whatever the theme.
+  const theme = spec.layout === 'punch' ? { ...base, background: '#0A0A0C', ink: '#F6F4EF', muted: '#B9B5AC', accent: '#FF3B25' } : spec.flood && !media ? flood(base) : base;
   const layout = spec.layout || (media === 'video' ? 'footage' : media === 'image' ? 'photo' : spec.items?.length ? 'list' : spec.number ? 'number' : 'statement');
   if (['photo', 'footage', 'screen'].includes(layout) && !media) throw new Error(`The "${layout}" layout needs a photo or video (media_id).`);
-  if (media && !['photo', 'footage', 'screen'].includes(layout)) throw new Error(`A photo or video can only go in the "photo", "screen" or "footage" layout, not "${layout}".`);
+  const figured = layout === 'punch' && media === 'image';
+  if (media && !figured && !['photo', 'footage', 'screen'].includes(layout)) throw new Error(`A photo or video can only go in the "photo", "screen", "punch" (a picture) or "footage" layout, not "${layout}".`);
   if (layout === 'screen' && (media !== 'image' || !source?.width)) throw new Error('The "screen" layout takes a screenshot (a picture).');
   const t = type(theme, g);
   const colours = { ink: theme.ink, muted: theme.muted, accent: theme.accent, handle, count };
@@ -487,7 +512,7 @@ export function compose(spec, base, size, { index = 0, count = 1, handle, series
   const head = runningHead(g, theme.ink, theme.muted, { handle: layout === 'end' ? '' : handle, series, index, count });
   const tail = count > 1 && index < count - 1 ? swipe(g, theme.ink) : [];
 
-  if (layout === 'screen') return screen(spec, t, theme, g, { ...colours, source, head });
+  if (layout === 'screen') return { ...screen(spec, t, theme, g, { ...colours, source, head }), captionAt };
 
   if (layout === 'photo') {
     const area = tail.length ? g.bottom - 84 * g.u : g.bottom;
@@ -506,11 +531,17 @@ export function compose(spec, base, size, { index = 0, count = 1, handle, series
 
   if (!build[layout]) throw new Error(`Unknown layout "${layout}".`);
   if (['cover', 'statement', 'end'].includes(layout) && !spec.headline) throw new Error(`The "${layout}" layout needs a headline.`);
-  const elements = [...head, ...build[layout](spec, t, theme, g, colours), ...tail];
+  let figure;
+  if (figured) {
+    const side = Math.floor(Math.min(g.width * 0.5, (g.bottom - g.top) * 0.55) / 2) * 2;
+    figure = { x: Math.floor((g.width - side) / 2), y: Math.floor(g.top), w: side, h: side };
+  }
+  const elements = [...head, ...build[layout](spec, t, theme, g, { ...colours, figure }), ...tail];
+  if (spec.flash) elements.push(flash(g));
   // When everything has arrived, so the scene is never cut before it is read.
   const settled = Math.max(0, ...elements.map((e) => e.end ?? (e.anim ? e.anim.at + e.anim.dur : 0)));
   const sounds = elements.flatMap((e) => (e.sound ? [e.sound] : []));
-  return { layout, elements, window: null, shade: false, background: theme.background, glow: theme.accent, settled, sounds };
+  return { layout, elements, window: null, figure, shade: false, background: theme.background, glow: theme.accent, settled, sounds };
 }
 
 // A real screenshot in a window. The camera moves in on the spot that matters and marks it.
@@ -543,7 +574,7 @@ function screen(spec, t, theme, g, c) {
   // Where the camera ends up, as a share of the part shown.
   const tap = spec.tap && [(spec.tap[0] - ax) / aw, (spec.tap[1] - ay) / ah];
   if (tap && !tap.every((v) => v >= 0 && v <= 1)) throw new Error('tap is [x, y] as shares of the screenshot, inside area.');
-  const camera = tap ? { zoom: 1.18, x: tap[0], y: tap[1], start: 0.6, length: 1.6 } : { zoom: 1.08, x: 0.5, y: 0.5, start: 0, length: 0 };
+  const camera = tap ? { zoom: 1.18, x: tap[0], y: tap[1], start: 0.4, length: 1.2 } : { zoom: 1.08, x: 0.5, y: 0.5, start: 0, length: 0 };
   const marks = [];
   if (tap) {
     const at = camera.start + camera.length + 0.15;
@@ -562,9 +593,15 @@ function screen(spec, t, theme, g, c) {
       },
     });
   }
-  const elements = [...c.head, ...place(parts, y0, y0 + text, 0), ...frame, ...marks];
+  const elements = [...c.head, ...place(parts, y0, y0 + text, 0), ...frame, ...marks, ...(spec.flash ? [flash(g)] : [])];
   const settled = Math.max(0, ...elements.map((e) => e.end ?? (e.anim ? e.anim.at + e.anim.dur : 0)));
   return { layout: 'screen', elements, window: { x, y, w, h }, area: [ax, ay, aw, ah], camera, shade: false, background: theme.background, glow: theme.accent, settled, sounds: marks.map((m) => m.sound) };
+}
+
+// A white flash that marks the turn.
+function flash(g) {
+  const box = { x: 0, y: 0, w: g.width, h: g.height, fill: '#FFFFFF' };
+  return { rect: { ...box, opacity: 0 }, pin: true, static: true, live: (time) => (time < 0.28 ? { rect: { ...box, opacity: 0.95 * (1 - time / 0.28) } } : { rect: null }) };
 }
 
 // Speech captions: a few words at a time on a dark plate, the spoken word picked out.
@@ -590,13 +627,13 @@ export function captionChunks(spoken) {
   return chunks;
 }
 
-export function captionElements(chunk, time, theme, size) {
+export function captionElements(chunk, time, theme, size, at) {
   const g = grid(size.width, size.height);
   const accent = contrast(theme.accent, '#101010') >= 6 ? theme.accent : '#FFDB7A';
   const active = chunk.words.reduce((found, w, i) => (time >= w.start - 0.02 ? i : found), 0);
   const paragraph = [chunk.words.map((w, i) => [{ text: w.word, em: i === active }])];
   const block = fit(paragraph, { face: 'sansBold', emFace: 'sansBold', max: 58 * g.u, min: 36 * g.u, width: g.w * (g.wide ? 0.62 : 0.86), lines: 2, leading: 1.32, tracking: -0.012 });
-  const centre = g.height * (g.tall ? 0.69 : g.wide ? 0.85 : 0.79);
+  const centre = g.height * (at ?? (g.tall ? 0.69 : g.wide ? 0.85 : 0.79));
   const top = centre - block.height / 2;
   const padX = 34 * g.u;
   const padY = 26 * g.u;

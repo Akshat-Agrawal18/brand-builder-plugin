@@ -12,7 +12,7 @@ It runs on your own computer. No server to rent, no posting service in between. 
 
 - **Position and plan.** A few short questions, then a strategy, profile text to paste in and a week of posts.
 - **Platform playbooks.** How to write for Instagram and LinkedIn: openings, shapes, what gets shared, and which common claims are unconfirmed.
-- **Make.** Reels planned before they are made (who would send it, the first frame, the loop, one ask), from words or from your own screenshots with the camera moving in: moving backgrounds, chat and typing screens, transitions, timed captions, original music and sound effects, all drawn and synthesised by code. Carousels and covers too, in four themes.
+- **Make.** Reels planned before they are made (who would send it, the first frame, the loop, one ask), from words or from your own screenshots with the camera moving in: a voiceover, moving backgrounds, chat and typing screens, transitions, timed captions, original music and sound effects, all drawn and synthesised by code. Carousels and covers too, in four themes.
 - **Edit.** If you give it footage: trim, cut pauses, crop to 9:16, add captions and music.
 - **Hand you what to post.** A page per platform with a Copy button for each text and the files beside it.
 - **Publish for you** on the platforms you connect, through their own APIs.
@@ -41,6 +41,8 @@ You need [Node.js](https://nodejs.org) 20 or newer. For video and images you als
 | Linux (Debian, Ubuntu) | `sudo apt install ffmpeg` |
 
 Automatic captions for your own footage are optional: `pip install faster-whisper`. The speech model downloads once, from Hugging Face.
+
+A voiceover is optional too: `pip install kokoro-onnx`. The open Kokoro voice reads each scene's words on your computer. Its model (about 350 MB) downloads once, from the library's release page on GitHub. Without it, Linux and Mac fall back to the computer's basic voice, which sounds robotic.
 
 ### Claude Code
 
@@ -111,7 +113,7 @@ Everything stays in `~/.brand-builder` on your computer. Sign-in tokens are encr
 ## Limits
 
 - On-screen text supports the Latin alphabet only.
-- No AI-generated footage, filmed-looking people or places, talking avatars or spoken voice. Captions carry the words.
+- No AI-generated footage, filmed-looking people or places, or talking avatars. It never copies your voice.
 - Captions and music have not been checked with a real speech model or by ear.
 - The Instagram upload, trial reels, collaborators and the AI label have only run against stand-in platforms. After your first trial reel, check in Instagram that it went out as a trial.
 - No comment-to-DM replies and no ads.
