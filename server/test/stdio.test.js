@@ -26,7 +26,8 @@ test('installed on one computer: link, one tap, approve, published', async (t) =
   assert.equal((await fetch(`${base}/connect`)).status, 401, 'no key, no access');
   const { open_this } = await call('get_connect_link');
   let page = (await web.follow(open_this)).text;
-  page = (await web.follow(`${base}/connect/threads/start`)).text;
+  const connected = await web.post(`${base}/connect/threads`, { csrf: csrfOf(page), token: 'pretend-token' });
+  page = (await web.follow(`${base}${connected.headers.get('location')}`)).text;
   assert.match(page, /class="on">Threads/);
   await call('queue_posts', { posts: [{ platforms: ['threads'], text: 'Hello from my laptop' }] });
   const approve = (await web.follow(`${base}/approve`)).text;

@@ -2,8 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Owner settings. Read from the environment, then from <dataDir>/keys.env for local use.
-// End users of a deployed server never see any of this.
+// Owner settings. Read from the environment, then from <dataDir>/keys.env.
 function readKeysFile(file) {
   if (!fs.existsSync(file)) return {};
   const out = {};
@@ -18,7 +17,7 @@ export function loadConfig(env = process.env, overrides = {}) {
   const dataDir = overrides.dataDir || env.BB_DATA_DIR || path.join(os.homedir(), '.brand-builder');
   const all = { ...readKeysFile(path.join(dataDir, 'keys.env')), ...env, ...overrides.env };
   const port = Number(overrides.port ?? all.BB_PORT ?? all.PORT ?? 8787);
-  const publicUrl = (overrides.publicUrl || all.BB_PUBLIC_URL || all.RENDER_EXTERNAL_URL || `http://localhost:${port}`).replace(/\/+$/, '');
+  const publicUrl = (overrides.publicUrl || all.BB_PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, '');
   const loopback = ['localhost', '127.0.0.1'].includes(new URL(publicUrl).hostname);
   return {
     env: all,
@@ -33,7 +32,6 @@ export function loadConfig(env = process.env, overrides = {}) {
     missedAfterHours: Number(all.BB_MISSED_AFTER_HOURS || 6),
     dailyCap: Number(all.BB_DAILY_CAP || 10),
     graphVersion: all.BB_GRAPH_VERSION || 'v26.0',
-    linkedinVersion: all.LINKEDIN_VERSION || '202611',
     tiktokAudited: all.TIKTOK_AUDITED === '1',
     contactEmail: all.BB_CONTACT_EMAIL || '',
     operatorName: all.BB_OPERATOR_NAME || 'the operator of this server',

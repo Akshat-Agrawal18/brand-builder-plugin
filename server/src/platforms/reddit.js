@@ -23,6 +23,7 @@ export default {
   label: 'Reddit',
   // No sign-in, no keys: posts wait on the web page until the person posts them.
   manual: true,
+  compose: (post, media) => submitUrl(post, media),
   keys: [],
   dailyCap: 2,
   can: { analytics: false, comments: false, reply: false },

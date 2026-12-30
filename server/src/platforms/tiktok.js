@@ -15,22 +15,25 @@ export default {
   id: 'tiktok',
   label: 'TikTok',
   needs: 'Until TikTok reviews this app, you tap Post in TikTok.',
-  // Works only with this server online on an https address.
-  online: true,
   keys: ['TIKTOK_CLIENT_KEY', 'TIKTOK_CLIENT_SECRET'],
   can: { analytics: true, comments: false, reply: false },
+  pkce: true,
+  compose: () => 'https://www.tiktok.com/upload',
 
-  authorizeUrl: ({ config }, { redirectUri, state }) =>
+  authorizeUrl: ({ config }, { redirectUri, state, challenge }) =>
     `https://www.tiktok.com/v2/auth/authorize/?${query({
       client_key: config.env.TIKTOK_CLIENT_KEY,
       redirect_uri: redirectUri,
       response_type: 'code',
       scope: ['user.info.basic', 'user.info.stats', 'video.list', 'video.upload', ...(config.tiktokAudited ? ['video.publish'] : [])].join(','),
       state,
+      // TikTok's desktop sign-in allows localhost, and wants the challenge in hex.
+      code_challenge: Buffer.from(challenge, 'base64url').toString('hex'),
+      code_challenge_method: 'S256',
     })}`,
 
-  async exchange({ config }, { code, redirectUri }) {
-    const res = await call(config, `${API}/oauth/token/`, { method: 'POST', form: { ...app(config), code, grant_type: 'authorization_code', redirect_uri: redirectUri } });
+  async exchange({ config }, { code, redirectUri, verifier }) {
+    const res = await call(config, `${API}/oauth/token/`, { method: 'POST', form: { ...app(config), code, grant_type: 'authorization_code', redirect_uri: redirectUri, code_verifier: verifier } });
     const me = await call(config, `${API}/user/info/?fields=open_id,display_name`, { token: res.access_token });
     return {
       tokens: { access: res.access_token, refresh: res.refresh_token, expiresAt: expiry(res.expires_in) },

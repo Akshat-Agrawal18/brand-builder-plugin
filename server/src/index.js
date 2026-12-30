@@ -6,7 +6,7 @@ import { createMcpServer } from './mcp.js';
 import { startScheduler } from './scheduler.js';
 
 // Modes:
-//   node index.js            a server with the web pages, the publisher and /mcp (what you deploy)
+//   node index.js            the web pages, the publisher and /mcp on this computer
 //   node index.js --stdio    the same, started by an AI app on your own computer
 //   node index.js --demo     pretend platforms, to try the flow with no keys and nothing real
 const args = new Set(process.argv.slice(2));

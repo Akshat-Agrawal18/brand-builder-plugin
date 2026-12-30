@@ -1,8 +1,7 @@
 import { contentHash } from '../posts.js';
 import { collaboratorsOf, isDocument, isTrial } from '../rules.js';
-import { submitUrl } from '../platforms/reddit.js';
+import { esc, steps } from '../handoff.js';
 
-export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // The same quiet editorial look as the graphics: paper, ink, one accent, hairlines instead of boxes.
 const CSS = `
@@ -55,7 +54,7 @@ ${body}
 const hidden = (name, value) => `<input type="hidden" name="${esc(name)}" value="${esc(value)}">`;
 
 // Two short groups are quicker to scan than one list of eight.
-const GROUPS = [['Photos and video', ['instagram', 'youtube', 'tiktok', 'facebook']], ['Text', ['threads', 'linkedin', 'x', 'bluesky']]];
+const GROUPS = [['Photos and video', ['instagram', 'youtube', 'tiktok', 'facebook']], ['Text', ['threads', 'x', 'bluesky']]];
 
 export function connectPage({ platforms, user, configured, costOf = () => null, csrf, flowId, flow, notice, added, showUnavailable }) {
   const accounts = user?.accounts || {};
@@ -71,12 +70,12 @@ export function connectPage({ platforms, user, configured, costOf = () => null, 
     let control;
     if (account && !account.broken) control = `<div class="pick done"><span><b class="on">${esc(p.label)}</b><small class="soft">${esc(account.name)}</small></span><em>✓ Connected</em></div>`;
     else if (p.form) {
+      const { help, steps: how, fields } = p.form;
       control = `<details><summary class="pick" aria-label="${verb} ${esc(p.label)}">${words(p, note)}<em>${verb}</em></summary>
 <form method="post" action="/connect/${p.id}">${hidden('csrf', csrf)}${hidden('flow', flowId || '')}
-<p><a href="https://bsky.app/settings/app-passwords" target="_blank" rel="noopener noreferrer">1. Tap here to make an app password</a></p>
-<p>2. Paste it below.</p>
-<input type="text" name="handle" placeholder="name.bsky.social" aria-label="Your handle" autocapitalize="none" autocomplete="username" required>
-<input type="password" name="password" placeholder="xxxx-xxxx-xxxx-xxxx" aria-label="App password" autocomplete="off" required>
+<p><a href="${esc(help)}" target="_blank" rel="noopener noreferrer">${esc(how[0])}</a></p>
+<p>${esc(how[1])}</p>
+${fields.map((f) => `<input type="${f.type}" name="${f.name}" placeholder="${esc(f.placeholder)}" aria-label="${esc(f.label)}" autocomplete="${f.autocomplete}" autocapitalize="none" required>`).join('\n')}
 <button data-busy="Connecting…">${verb} ${esc(p.label)}</button></form></details>`;
     } else control = `<a class="pick" href="/connect/${p.id}/start${flowId ? `?flow=${esc(flowId)}` : ''}" aria-label="${verb} ${esc(p.label)}" data-busy="Opening…">${words(p, account ? 'The sign-in ran out.' : note)}<em>${verb}</em></a>`;
     if (account && p.id === 'facebook' && account.meta.pages?.length > 1) {
@@ -114,11 +113,11 @@ export function connectPage({ platforms, user, configured, costOf = () => null, 
 ${notice ? `<p class="warn" role="alert">${esc(notice)}</p>` : ''}
 ${next}
 ${groups || '<div class="card"><p>No free platform is set up on this server yet. The owner adds them once (see the owner setup guide).</p></div>'}
-<p class="soft">Reddit needs no sign-in: you post it yourself from the Posts page.</p>
+<p class="soft">Anything not connected, and LinkedIn and Reddit always, waits on the Posts page for you to copy and post.</p>
 ${showUnavailable && missing(false) ? `<p class="soft">Free, not set up yet: ${esc(missing(false))}.</p>` : ''}
 ${paid}
 ${showUnavailable && missing(true) ? `<p class="soft">Cost money, not set up: ${esc(missing(true))}.</p>` : ''}
-${done}${upload}`, { nav: connected > 0 && !flow });
+${done}${upload}`, { nav: !flow });
 }
 
 function preview(m) {
@@ -160,22 +159,23 @@ ${box('disclose', 'This promotes a brand, product or service')}${box('yourBrand'
 <p class="soft">By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Music Usage Confirmation</a>. Paid partnerships also follow TikTok's <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener noreferrer">Branded Content Policy</a>.</p>`;
 }
 
-// Reddit takes no posts from apps, so this card opens its own screen, filled in, and the person presses Post there.
-function redditCard(p, media, csrf) {
+// Nothing is sent for these: the card copies the text, opens the platform and waits for "I posted it".
+function handCard(p, platform, media, csrf) {
   const files = p.mediaIds.map((id) => media[id]).filter(Boolean);
   const { subreddit, title, link } = p.options;
   const form = (action, label) => `<form method="post" action="${action}">${hidden('csrf', csrf)}${hidden('post', p.id)}<button class="quiet" data-busy="Saving…">${label}</button></form>`;
   const save = files.map((m, i) => `<a href="/preview/${esc(m.id)}" download="${esc(m.name)}">Save ${m.kind === 'video' ? 'the video' : files.length > 1 ? `photo ${i + 1}` : 'the photo'}</a>`).join(' · ');
-  return `<div class="card"><p><strong>r/${esc(subreddit)}</strong>${p.publishAt ? ` <span class="soft">planned for ${when(p.publishAt)}</span>` : ''}</p>
-<p><strong>${esc(title)}</strong></p>${p.text ? `<p class="text">${esc(p.text)}</p>` : ''}${link ? `<p class="text soft">${esc(link)}</p>` : ''}${files.map(preview).join('')}
-${save ? `<p>${save}, then add ${files.length > 1 ? 'them' : 'it'} on Reddit's screen.</p>` : ''}
-<a class="big open" href="${esc(submitUrl(p, files))}" target="_blank" rel="noopener noreferrer"${p.text ? ` data-copy="${esc(p.text)}"` : ''}>Open in Reddit</a>
+  return `<div class="card"><p><strong>${subreddit ? `r/${esc(subreddit)}` : esc(platform.label)}</strong>${p.publishAt ? ` <span class="soft">planned for ${when(p.publishAt)}</span>` : ''}</p>
+${title ? `<p><strong>${esc(title)}</strong></p>` : ''}${p.text ? `<p class="text">${esc(p.text)}</p>` : ''}${link ? `<p class="text soft">${esc(link)}</p>` : ''}${files.map(preview).join('')}
+${save ? `<p>${save}, then add ${files.length > 1 ? 'them' : 'it'} on ${esc(platform.label)}'s screen.</p>` : ''}${steps(p).map((step) => `<p class="soft">${esc(step)}</p>`).join('')}
+<a class="big open" href="${esc(platform.compose(p, files))}" target="_blank" rel="noopener noreferrer"${p.text ? ` data-copy="${esc(p.text)}"` : ''}>Open ${esc(platform.label)}</a>
 ${p.text ? '<p class="soft" role="status">Press Post there. If the text box is empty, copy the text above into it.</p>' : '<p class="soft">Press Post there.</p>'}
 <div class="pair">${form('/posted', 'I posted it')}${form('/cancel', 'Skip')}</div></div>`;
 }
 
-export function approvePage({ posts, media, user, csrf, platforms, creator, tiktokAudited, notice, approved, posted }) {
+export function approvePage({ posts, media, user, csrf, platforms, creator, tiktokAudited, handoff, notice, approved, posted }) {
   const label = Object.fromEntries(platforms.map((p) => [p.id, p.label]));
+  const byId = Object.fromEntries(platforms.map((p) => [p.id, p]));
   const head = (p) => `<p><strong>${esc(label[p.platform])}</strong> <span class="soft">${esc(user.accounts[p.platform]?.name)} · ${when(p.publishAt)}</span></p>${p.replyTo ? '<p class="soft">Reply to a comment</p>' : ''}<p class="text">${esc(p.text)}</p>${p.mediaIds.map((id) => preview(media[id])).join('')}`;
   // In the order they go out, so the page can head each day.
   const waiting = posts.filter((p) => p.status === 'needs_approval').sort((a, b) => (a.publishAt || 0) - (b.publishAt || 0));
@@ -197,7 +197,7 @@ ${approved ? `<p class="good" role="status">✓ ${approved} scheduled. Nothing e
 ${posted ? '<p class="good" role="status">✓ Marked as posted.</p>' : ''}
 ${notice ? `<p class="warn" role="alert">${esc(notice)}</p>` : ''}
 ${cards.length ? `<h2>Waiting for your OK (${cards.length})</h2><form method="post" action="/approve" id="approve">${hidden('csrf', csrf)}${cards.join('')}<button data-busy="Approving…">Approve ${cards.length === 1 ? 'this post' : `${cards.length} posts`}</button></form>` : ready.length ? '' : '<p>Nothing is waiting for you.</p>'}
-${ready.length ? `<h2>For you to post on Reddit (${ready.length})</h2>${ready.map((p) => redditCard(p, media, csrf)).join('')}` : ''}
+${ready.length ? `<h2>For you to post (${ready.length})</h2>${handoff ? `<p class="soft">Also saved as files you can copy from, in ${esc(handoff)}</p>` : ''}${ready.map((p) => handCard(p, byId[p.platform], media, csrf)).join('')}` : ''}
 ${scheduled.length ? `<h2>Going out</h2>${scheduled.join('')}` : ''}
 ${past.length ? `<h2>Recent</h2>${past.join('')}` : ''}`, { nav: true });
 }
@@ -226,10 +226,10 @@ export function legalPage(kind, config) {
   const contact = config.contactEmail ? `<a href="mailto:${esc(config.contactEmail)}">${esc(config.contactEmail)}</a>` : 'the person who gave you this link';
   const pages = {
     privacy: `<h1>Privacy</h1><p>This service is run by ${who}. It plans and publishes social media posts for you.</p>
-<h2>What it keeps</h2><p>The sign-in tokens each platform gives it (encrypted), your account names, your brand notes, your posts and their results, and files you add. It never sees your platform passwords, except a Bluesky app password, which is used once to sign in and is not kept. Videos and images are made on this server, and speech in your videos is turned into captions here, not by another company.</p>
+<h2>What it keeps</h2><p>The sign-in tokens each platform gives it (encrypted), your account names, your brand notes, your posts and their results, and files you add. It never sees your platform passwords, except a Bluesky app password, which is used once to sign in and is not kept. Videos and images are made on this computer, and speech in your videos is turned into captions here, not by another company.</p>
 <h2>What it does with it</h2><p>Only what you ask: publishing your posts, reading your results and the comments on your posts. It does not sell or share your data, and does not use it to train AI models. Your AI app sees what you ask it to work on, under that app's own privacy terms.</p>
 <h2>Signing in</h2><p>Anyone who can sign in to one of your connected accounts can open your account here. Disconnect shared accounts you do not want to count.</p>
-<h2>Platforms</h2><p>Nothing is sent to Reddit from here. Open in Reddit takes your post's title and text to Reddit, where you press Post. YouTube features use YouTube API Services: see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. You can revoke access at <a href="https://myaccount.google.com/permissions">your Google account</a>.</p>
+<h2>Platforms</h2><p>Nothing is sent to LinkedIn or Reddit from here: you post those yourself. YouTube features use YouTube API Services: see the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. You can revoke access at <a href="https://myaccount.google.com/permissions">your Google account</a>.</p>
 <h2>Deleting</h2><p>Settings, then Delete everything, removes it all at once. Uploaded files are removed a few days after they are posted, or after a month if unused. Questions: ${contact}.</p>`,
     terms: `<h1>Terms</h1><p>This service is run by ${who}. You may use it for accounts you own or are allowed to manage.</p><p>You are responsible for what you publish and for following each platform's rules. No spam, fake engagement, impersonation or content you have no right to post.</p><p>It is provided as it is, without a promise that posts will always go out. You can stop using it and delete your data at any time. Questions: ${contact}.</p>`,
     'data-deletion': `<h1>Delete your data</h1><p>Sign in, open <a href="/settings">Settings</a> and use <strong>Delete everything</strong>. It removes your accounts, tokens, plans, posts and files from this server at once.</p><p>If you cannot sign in, contact ${contact}.</p>`,
@@ -243,10 +243,10 @@ const busy = (el) => { const label = el.querySelector('em') || el; el.dataset.wa
 for (const a of document.querySelectorAll('a[data-busy]')) a.addEventListener('click', () => busy(a));
 for (const form of document.querySelectorAll('form')) form.addEventListener('submit', () => { const b = form.querySelector('button[data-busy]'); if (b) busy(b); });
 addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
-// Reddit's screen does not always take the text from the link, so opening it also copies the text.
+// Opening the platform also copies the text, ready to paste.
 for (const a of document.querySelectorAll('a[data-copy]')) a.addEventListener('click', () => {
   const hint = a.nextElementSibling;
-  navigator.clipboard?.writeText(a.dataset.copy).then(() => { hint.textContent = 'Press Post there. Your text is copied: paste it if the box is empty.'; }, () => {});
+  navigator.clipboard?.writeText(a.dataset.copy).then(() => { hint.textContent = 'Your text is copied: paste it there, then press Post.'; }, () => {});
 });
 const approve = document.getElementById('approve');
 if (approve) {

@@ -30,7 +30,13 @@ Tuesday to Thursday, in the reader's time zone, when they can answer comments. 3
 
 Headline: first 60-70 characters say role or proof, who they help, topic. About: the reader's problem and their proof in the first 300. Featured: the one thing to click.
 
-## By hand only
+## Posting
+
+LinkedIn posts are never sent by the plugin. `queue_posts` leaves them ready and writes `post_files`: tell them to open it, copy, paste into LinkedIn, add the files and press Post. Then ask them to mark it posted on the Posts page, or save their numbers with `log_results`.
+
+For readers in more than one time zone, post in the reader's morning: London 08:00-10:00 UK time; San Francisco Bay Area 08:00-10:00 Pacific, which is 16:00-18:00 UK time (an hour earlier in the few weeks when the clocks differ). Not a proven best time, only when they are likely awake.
+
+## Also by hand
 
 15-20 people to read: clients, peers, people they want to reach. Draft comments that add a fact or a view, never "Great post". Personal connection notes, well under 100 a week. No pods, scrapers, auto-comments or auto-connect: LinkedIn has been restricting accounts and tools for it. Colleagues write their own posts rather than reposting.
 

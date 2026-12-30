@@ -24,8 +24,10 @@ Before queuing, reread as a stranger scrolling: would you stop, and know who thi
 One real event can feed a week (short video of the moment, carousel of the method, LinkedIn story of the lesson, one-line opinion), each written fresh. Platform shapes and limits: [references/formats.md](references/formats.md). Video, carousel or cover: `studio` skill.
 
 ```
-0-2s   Hook, said and on screen
+0-2s   Hook on screen
 2-20s  Show it, three beats at most
 last   Payoff, one line of what next
-Shot list in filming order; caption: one line + 2-4 tags
+Scenes for make_media; caption: one line + 2-4 tags
 ```
+
+Make the video yourself with `make_media`: drawn type, motion and music. Never write a script that needs them to film or speak.

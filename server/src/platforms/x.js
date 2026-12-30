@@ -13,6 +13,7 @@ export default {
   // Reading replies is paid search, and X wants prior written approval for AI-written reply bots.
   can: { analytics: true, comments: false, reply: false },
   pkce: true,
+  compose: (post) => `https://x.com/intent/post?text=${encodeURIComponent(post.text)}`,
 
   authorizeUrl: ({ config }, { redirectUri, state, challenge }) =>
     `https://x.com/i/oauth2/authorize?${query({

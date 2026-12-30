@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { accountService } from '../src/accounts.js';
 import { loadConfig } from '../src/config.js';
 import { fakeKeys, startFakePlatforms } from '../src/demo.js';
@@ -12,7 +14,7 @@ import { advise, validate } from '../src/rules.js';
 import { openStore } from '../src/store.js';
 import { jpeg, mp4, tmpDir } from './helpers.js';
 
-// Trial reels, collaborators, the AI label, LinkedIn documents and results, against stand-in platforms.
+// Trial reels, collaborators, the AI label, hand posts and their files, and results, against stand-in platforms.
 // Needs no installed library, so it runs even before npm install.
 async function start() {
   const fake = await startFakePlatforms();
@@ -38,36 +40,50 @@ async function approveAndPublish(ctx) {
   return all;
 }
 
-test('a trial reel, an AI-labelled carousel with a collaborator, and a LinkedIn document', async (t) => {
+test('reels upload from this computer; carousels and LinkedIn documents become files to post by hand', async (t) => {
   const env = await start();
   t.after(env.close);
   const { ctx, fake, add } = env;
   const video = add(mp4(), 'clip.mp4');
+  const second = add(mp4({ seconds: 12 }), 'other.mp4');
   const pages = [add(jpeg(), 'a.jpg'), add(jpeg(), 'b.jpg'), add(jpeg(), 'c.jpg')];
 
-  const { queued, rejected } = ctx.posts.queue('local', [
+  const { queued, rejected, files } = ctx.posts.queue('local', [
     { platforms: ['instagram'], text: 'A bold opening', media_ids: [video], options: { format: 'trial_auto' }, test: 'question opening, expect fewer skips' },
-    { platforms: ['instagram'], text: 'Carousel', media_ids: pages, options: { syntheticMedia: true, collaborators: ['@sam.codes', 'sam.codes'] } },
-    { platforms: ['linkedin'], text: 'Eight steps', media_ids: pages, options: { format: 'document', title: 'The checklist' } },
+    { platforms: ['instagram'], text: 'Together', media_ids: [second], options: { syntheticMedia: true, collaborators: ['@sam.codes', 'sam.codes'] } },
+    { platforms: ['instagram'], text: 'Carousel', media_ids: pages },
+    { platforms: ['linkedin'], text: 'Eight steps <script>', media_ids: pages, options: { format: 'document', title: 'The checklist' } },
   ]);
   assert.deepEqual(rejected, []);
-  assert.equal(queued.length, 3);
+  assert.deepEqual(queued.map((p) => p.status), ['needs_approval', 'needs_approval', 'ready', 'ready']);
   assert.deepEqual(queued[1].options.collaborators, ['sam.codes']);
+
+  const linkedin = files.find((f) => f.endsWith('linkedin.html'));
+  const page = fs.readFileSync(linkedin, 'utf8');
+  assert.match(page, /Eight steps &lt;script&gt;/, 'their text never becomes page code');
+  assert.match(page, /Copy text/);
+  assert.match(page, /value="The checklist"/);
+  const folder = path.join(path.dirname(linkedin), 'files');
+  const pdf = fs.readdirSync(folder).find((name) => name.endsWith('.pdf'));
+  assert.equal(fs.readFileSync(path.join(folder, pdf)).toString('latin1', 0, 8), '%PDF-1.4');
+  assert.equal(fs.readdirSync(folder).length, 4, 'three slides and one PDF');
+
   await approveAndPublish(ctx);
-
   const containers = fake.calls.filter((c) => c.target.endsWith('/111/media')).map(form);
-  const trial = containers.find((f) => f.trial_params);
-  assert.equal(trial.media_type, 'REELS');
-  assert.deepEqual(JSON.parse(trial.trial_params), { graduation_strategy: 'SS_PERFORMANCE' });
-  const carousel = containers.find((f) => f.media_type === 'CAROUSEL');
-  assert.equal(carousel.is_ai_generated, 'true');
-  assert.deepEqual(JSON.parse(carousel.collaborators), ['sam.codes']);
-  assert.ok(containers.filter((f) => f.is_carousel_item).every((f) => !f.is_ai_generated && !f.collaborators), 'never on the pages');
+  assert.equal(containers.length, 2, 'the carousel is never sent');
+  assert.ok(containers.every((f) => f.upload_type === 'resumable' && f.media_type === 'REELS' && !f.video_url));
+  assert.deepEqual(JSON.parse(containers[0].trial_params), { graduation_strategy: 'SS_PERFORMANCE' });
+  assert.equal(containers[1].is_ai_generated, 'true');
+  assert.deepEqual(JSON.parse(containers[1].collaborators), ['sam.codes']);
+  const uploads = fake.calls.filter((c) => c.target.startsWith('rupload.facebook.com/ig-api-upload/'));
+  assert.deepEqual(uploads.map((c) => Number(c.headers.file_size)), uploads.map((c) => c.body.length));
+  assert.equal(uploads.length, 2);
+  assert.ok(!fake.calls.some((c) => c.target.includes('linkedin')), 'nothing is sent to LinkedIn');
 
-  const upload = fake.calls.find((c) => c.target === 'www.linkedin.com/dms-uploads/document');
-  assert.equal(upload.body.toString('latin1', 0, 8), '%PDF-1.4');
-  const post = JSON.parse(fake.calls.find((c) => c.target === 'api.linkedin.com/rest/posts').body);
-  assert.deepEqual(post.content, { media: { id: 'urn:li:document:1', title: 'The checklist' } });
+  ctx.posts.markPosted('local', queued[2].id);
+  ctx.posts.cancel('local', queued[3].id);
+  assert.ok(!fs.existsSync(linkedin), 'nothing left to post, no file');
+  assert.equal(fs.readdirSync(folder).length, 0);
 });
 
 test('the new limits are explained before anything is queued', () => {
@@ -101,8 +117,8 @@ test('results are compared with their own usual, and numbers they read off the a
   assert.equal(shape([{ kind: 'image' }, { kind: 'image' }]), 'carousel');
 
   const [post] = ctx.posts.queue('local', [{ platforms: ['linkedin'], text: 'Hello' }]).queued;
-  assert.throws(() => ctx.posts.logResults('local', post.id, { impressions: 5 }), /published/);
-  await approveAndPublish(ctx);
+  assert.equal(post.status, 'ready');
+  // Saving numbers for a hand post also marks it posted.
   assert.deepEqual(ctx.posts.logResults('local', post.id, { impressions: 500, saves: 4 }).results, { impressions: 500, saves: 4 });
   assert.throws(() => ctx.posts.logResults('someone-else', post.id, {}), /No such post/);
 

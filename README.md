@@ -1,8 +1,10 @@
 # Brand Builder
 
-A plugin for AI agents that helps you build a personal brand. Say how you want to be known, and your agent plans, writes, designs, edits, queues and measures posts through each platform's official API. Nothing goes out until you approve it.
+A plugin for AI agents that helps you build a personal brand. Say how you want to be known, and your agent plans, writes, designs, queues and measures posts. It draws the images, carousels and videos in code, so you never have to film or record anything.
 
-> **Status:** early version (0.6.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
+It runs on your own computer. No server to rent, no posting service in between. Nothing goes out until you approve it.
+
+> **Status:** early version (0.7.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
 
 ![A post and two video frames made by the plugin](docs/images/made.jpg)
 
@@ -11,27 +13,22 @@ A plugin for AI agents that helps you build a personal brand. Say how you want t
 - **Position and plan.** A few short questions, then a strategy, profile text to paste in and a week of posts.
 - **Platform playbooks.** How to write for Instagram and LinkedIn: openings, shapes, what gets shared, and which common claims are unconfirmed.
 - **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
-- **Edit.** Trim your footage, cut pauses, crop to 9:16, add captions and music.
-- **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X (paid) and Bluesky.
-- **Instagram trial reels, collaborators and AI label.** Shown on the approval page before you say yes. They need the online server, usually paid.
-- **LinkedIn swipeable documents.** Your slides become one PDF post.
-- **Reddit.** No sign-in. It writes the post and opens Reddit's post screen filled in; you press Post.
-- **Learn.** Reads results and comments where the platform allows it, compares each post with your own usual one, and keeps the numbers you read off LinkedIn.
+- **Edit.** If you give it footage: trim, cut pauses, crop to 9:16, add captions and music.
+- **Hand you what to post.** A page per platform with a Copy button for each text and the files beside it.
+- **Publish for you** on the platforms you connect, through their own APIs.
+- **Learn.** Reads results and comments where the platform allows it, and keeps the numbers you read off the app.
 
-Each platform allows different things. See [what each one allows](docs/PLATFORM-RULES.md).
+## What goes out by itself
 
-## What it costs
+| Platform | Connected | Not connected |
+|---|---|---|
+| LinkedIn, Reddit | You post (always) | You post |
+| Instagram | Reels and video stories; photos and carousels you post | You post |
+| Threads | Text; posts with pictures you post | You post |
+| Facebook Page, YouTube, TikTok (to your inbox), Bluesky | The plugin posts | You post |
+| X | Paid: $0.015 a post, $0.20 with a link | You post, free |
 
-The plugin is free, and setup offers only free routes. Paid ones are there when you ask.
-
-| Route | Cost |
-|---|---|
-| Bluesky, Reddit, YouTube, LinkedIn, Facebook Page, from your own computer | Free |
-| Instagram, Threads, TikTok through vidIQ's free plan, if your app has vidIQ | Free |
-| Instagram, Threads, TikTok through this plugin | Needs a server online, usually paid ($85 a month on Render at the suggested size, plus disk) |
-| X | Paid: $0.015 a post, $0.20 with a link, and reading results costs too |
-
-LinkedIn and Facebook from your own computer are not confirmed. Details, sources and the date checked: [costs](docs/COSTS.md).
+Connecting is optional. What each needs from you: [setup](docs/OWNER-SETUP.md). Prices and sources: [costs](docs/COSTS.md). Limits: [platform rules](docs/PLATFORM-RULES.md).
 
 ## Install
 
@@ -43,7 +40,7 @@ You need [Node.js](https://nodejs.org) 20 or newer. For video and images you als
 | macOS | `brew install ffmpeg` |
 | Linux (Debian, Ubuntu) | `sudo apt install ffmpeg` |
 
-Automatic captions are optional: `pip install faster-whisper`. The speech model downloads on first use.
+Automatic captions for your own footage are optional: `pip install faster-whisper`. The speech model downloads once, from Hugging Face.
 
 ### Claude Code
 
@@ -52,7 +49,7 @@ claude plugin marketplace add Akshat-Agrawal18/brand-builder-plugin
 claude plugin install brand-builder@brand-builder
 ```
 
-Restart Claude Code and say **"set up my brand"**. It connects the free platforms; ask if you want a paid one.
+Restart Claude Code and say **"set up my brand"**. To update later: `claude plugin marketplace update brand-builder`, then `claude plugin update brand-builder@brand-builder`.
 
 ### Other MCP apps
 
@@ -81,17 +78,11 @@ node server/dist/server.mjs --demo
 
 Open the link it prints and try connecting, approving and the settings.
 
-## Connect your real accounts
+## Connect your accounts (optional)
 
-Platforms only accept posts from a registered app, so someone has to register one with each platform, once. Registering is free; start with the free routes above and skip X unless you want to pay for it. Put the keys in `~/.brand-builder/keys.env` (start from [`server/keys.example.env`](server/keys.example.env)). Bluesky needs only an app password. The steps are in [owner setup](docs/OWNER-SETUP.md).
+Platforms only accept posts from a registered app, so if you want one posted for you, you register it once. Put the keys in `~/.brand-builder/keys.env` (start from [`server/keys.example.env`](server/keys.example.env)). Bluesky needs only an app password and Threads only a pasted token. The steps are in [setup](docs/OWNER-SETUP.md).
 
-If you put the server online (usually a paid host), other people just log in: no keys or settings on their side.
-
-When it runs on your own computer:
-
-- posts go out only while your AI app is open
-- Instagram, Threads and TikTok need the online server
-- some platforms refuse a `localhost` return address
+Posts go out only while your AI app is open. A missed time is never posted late.
 
 ## You stay in control
 
@@ -100,7 +91,7 @@ When it runs on your own computer:
 - The agent queues posts and **you approve them on a web page**, a week at a time. The agent has no tool that approves.
 - **Autopilot** is off by default. Replies, paid promotions and choices a platform requires of you still wait.
 - **Pause everything** with one button. The agent can pause, not resume.
-- A missed time is never posted late, and a failed post is never retried by itself.
+- A failed post is never retried by itself.
 - On Reddit: one community per post, no copies in other communities, at most two a day, no votes or comments.
 - No follows, likes, DMs, auto-comments, engagement pods or bought followers.
 
@@ -115,14 +106,14 @@ When it runs on your own computer:
 
 ## Your data
 
-Everything stays in `~/.brand-builder` on the computer or server that runs it. Sign-in tokens are encrypted on disk. There is no tracking. Finished videos and images are in `~/.brand-builder/renders`.
+Everything stays in `~/.brand-builder` on your computer. Sign-in tokens are encrypted on disk. There is no tracking. Finished videos and images are in `~/.brand-builder/renders`.
 
 ## Limits
 
 - On-screen text supports the Latin alphabet only.
 - No AI-generated footage or talking avatars.
 - Captions and music have not been checked with a real speech model or by ear.
-- Trial reels, collaborators, the AI label and LinkedIn documents have only run against stand-in platforms. After your first trial reel, check in Instagram that it went out as a trial.
+- The Instagram upload, trial reels, collaborators and the AI label have only run against stand-in platforms. After your first trial reel, check in Instagram that it went out as a trial.
 - No comment-to-DM replies and no ads.
 - Reddit: no results or comments are read, and photos or videos are added by hand on Reddit's screen. Its filled-in screen has not been checked with a signed-in account; if the text box is empty, paste (the text is copied for you).
 
@@ -141,7 +132,7 @@ npm run build   # rebuilds dist/ and THIRD-PARTY-NOTICES.md
 | `server/src/` | MCP server, web pages, publisher and studio |
 | `server/dist/` | the built server the plugin runs |
 | `server/assets/` | fonts and the image renderer |
-| `docs/` | costs, owner setup and platform rules |
+| `docs/` | costs, setup and platform rules |
 
 ## Contributing
 

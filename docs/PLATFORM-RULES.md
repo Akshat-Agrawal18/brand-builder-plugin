@@ -1,15 +1,17 @@
 # What each platform allows (checked 29 and 30 December 2026)
 
+This table is what the platform's API allows. What this plugin sends itself is in [setup](OWNER-SETUP.md): from your own computer, Instagram takes reels and video stories, Threads takes text, and LinkedIn is always posted by hand.
+
 Read from official pages, some as stored copies from October to December 2026. Rules change; check again before a review. For prices, see [costs](COSTS.md).
 
 | Platform | Posts through this plugin | Results | Comments | Main limits |
 |---|---|---|---|---|
-| Instagram | Photo, carousel, Reel, trial reel, story | Yes | Read, reply | Creator or Business account only; JPEG; media must sit at a public address; 100 posts a day; 5 hashtags |
+| Instagram | Reel, trial reel, video story (photos and carousels by hand) | Yes | Read, reply | Creator or Business account only; JPEG; media must sit at a public address; 100 posts a day; 5 hashtags |
 | Facebook | Text, link, photos, video, Reel | Yes | Read, reply | Pages only, no personal profiles; 30 Reels a day |
-| Threads | Text, image, video, carousel | Yes | Read, reply | 500 characters; 250 posts a day |
+| Threads | Text (pictures and video by hand) | Yes | Read, reply | 500 characters; 250 posts a day |
 | YouTube | Video, Shorts | Yes | Read, reply | No community posts by API; 100 uploads a day per app |
 | TikTok | Video to inbox; direct after audit | Account and recent videos | No | Unaudited apps: private only, 5 users a day; audience chosen by hand for every direct post |
-| LinkedIn | Text, link, photos, video, PDF document (your profile) | No | No | Sign-in lasts 60 days; personal results not open to these apps |
+| LinkedIn | Nothing is sent: you copy and post | No | No | Personal results not open to these apps |
 | X | Text, photos, video | Yes | No | $0.015 per post, $0.20 with a link; no auto likes or bulk follows; AI reply bots need X's written approval |
 | Bluesky | Text, photos, video | Yes | Read, reply | App password sign-in (from general knowledge, not checked today) |
 | Reddit | Nothing is sent: it opens Reddit's post screen filled in and you press Post | No | No | No new API apps since 31 October 2026; public API access ends March 2027; no copies across communities |
@@ -18,14 +20,15 @@ Changed recently: since 2 November 2026 YouTube no longer forces uploads from un
 
 ## Instagram extras
 
-- Trial reels are sent with `trial_params` (`MANUAL` or `SS_PERFORMANCE`). Meta announced this for the Facebook Login version of the API; this plugin uses Instagram Login, where it is not confirmed.
-- `is_ai_generated` sets the AI label; `collaborators` takes up to 3 usernames; `alt_text` is sent for single photos.
+- Trial reels are sent with `trial_params` (`MANUAL` or `SS_PERFORMANCE`). Meta announced this for the Facebook Login version of the API, which this plugin uses.
+- `is_ai_generated` sets the AI label; `collaborators` takes up to 3 usernames.
+- Reels and stories are uploaded as files to `rupload.facebook.com`. Meta's page limits this to apps using Facebook Login for Business.
 - Meta's developer pages still allow 30 hashtags; the app has capped captions at 5 since December 2025, so the plugin uses 5.
 - Skip rate and watch time are asked for Reels only.
 
 ## LinkedIn documents
 
-The slides are put into one PDF and uploaded with the Documents API. LinkedIn allows up to 100 MB and 300 pages. Its pages do not say outright that a posting-only sign-in may upload one; not tried with a real account.
+The slides are put into one PDF in the to-post folder. Add it to your post as a document. LinkedIn allows up to 100 MB and 300 pages.
 
 ## Reddit
 
@@ -39,7 +42,6 @@ The slides are put into one PDF and uploaded with the Documents API. LinkedIn al
 - https://developers.facebook.com/docs/instagram-platform/content-publishing/
 - https://developers.facebook.com/docs/instagram-platform/changelog
 - https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights
-- https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/documents-api
 - https://www.socialmediatoday.com/news/instagram-implements-new-limits-on-hashtag-use/808309/
 - https://developers.facebook.com/documentation/instagram-platform/app-review
 - https://developers.facebook.com/documentation/development/graph-api/overview/access-levels
@@ -49,8 +51,6 @@ The slides are put into one PDF and uploaded with the Documents API. LinkedIn al
 - https://developers.google.com/youtube/data/revision_history
 - https://support.google.com/cloud/answer/15549945
 - https://developers.tiktok.com/docs/en/content-sharing-guidelines
-- https://learn.microsoft.com/en-us/linkedin/shared/authentication/getting-access
-- https://learn.microsoft.com/en-us/linkedin/shared/authentication/authorization-code-flow
 - https://docs.x.com/x-api/getting-started/pricing
 - https://help.x.com/en/rules-and-policies/x-automation
 - https://support.reddithelp.com/hc/en-us/articles/54353370049684-Changelog-October-8-2026

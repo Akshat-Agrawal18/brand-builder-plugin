@@ -113,9 +113,10 @@ export function webRoutes(ctx) {
     }
   });
 
+  // Platforms that connect with a form: a pasted app password or token, no redirect.
   const attempts = new Map();
-  router.post('/connect/bluesky', form, anySession, async (req, res) => {
-    const platform = platformById.bluesky;
+  router.post('/connect/:platform', form, (req, res, next) => (platformById[req.params.platform]?.form ? next() : next('route')), anySession, async (req, res) => {
+    const platform = platformById[req.params.platform];
     const recent = (attempts.get(req.ip) || []).filter((t) => t > Date.now() - 15 * 60_000);
     if (recent.length >= 10) return res.redirect(303, back(req.body.flow, { error: 'Too many tries. Wait a few minutes.' }));
     attempts.set(req.ip, [...recent, Date.now()]);
@@ -123,7 +124,7 @@ export function webRoutes(ctx) {
       const result = await platform.connectWithForm(ctx, req.body);
       connected(req, res, req.session, platform.id, result, req.body.flow);
     } catch (error) {
-      res.redirect(303, back(req.body.flow, { error: error.message }));
+      res.redirect(303, back(req.body.flow, { error: `${platform.label}: ${error.message}` }));
     }
   });
 
@@ -151,7 +152,7 @@ export function webRoutes(ctx) {
     if (config.tiktokAudited && user.accounts.tiktok && mine.some((p) => p.platform === 'tiktok' && p.status === 'needs_approval')) {
       creator = await accounts.tokensFor(req.session.userId, 'tiktok').then(({ tokens }) => platformById.tiktok.creatorInfo(ctx, tokens)).catch(() => null);
     }
-    res.send(approvePage({ posts: mine, media: store.read().media, user, csrf: req.session.csrf, platforms, creator, tiktokAudited: config.tiktokAudited, notice: String(req.query.notice || '').slice(0, 300), posted: req.query.posted === '1', approved: Math.max(0, Math.min(999, parseInt(req.query.approved, 10) || 0)) }));
+    res.send(approvePage({ posts: mine, media: store.read().media, user, csrf: req.session.csrf, platforms, creator, tiktokAudited: config.tiktokAudited, handoff: req.session.userId === 'local' ? posts.handoffDir() : '', notice: String(req.query.notice || '').slice(0, 300), posted: req.query.posted === '1', approved: Math.max(0, Math.min(999, parseInt(req.query.approved, 10) || 0)) }));
   });
 
   router.post('/approve', form, signedIn, async (req, res) => {
@@ -219,6 +220,7 @@ export function webRoutes(ctx) {
   router.post('/delete-account', form, signedIn, (req, res) => {
     const userId = req.session.userId;
     for (const item of Object.values(store.read().media)) if (item.userId === userId) media.remove(item.id);
+    if (userId === 'local') fs.rmSync(posts.handoffDir(), { recursive: true, force: true });
     store.update((db) => {
       delete db.users[userId];
       for (const [key, owner] of Object.entries(db.identities)) if (owner === userId) delete db.identities[key];
@@ -239,13 +241,6 @@ export function webRoutes(ctx) {
   router.get('/preview/:id', signedIn, (req, res) => {
     const record = store.read().media[req.params.id];
     if (!record || record.userId !== req.session.userId) return res.sendStatus(404);
-    res.type(record.mime).sendFile(media.filePath(record.id), { dotfiles: 'allow' });
-  });
-
-  // Platforms that fetch media (Instagram, Threads) use this long unguessable address.
-  router.get('/m/:token/:name', (req, res) => {
-    const record = Object.values(store.read().media).find((m) => m.publicToken === req.params.token);
-    if (!record) return res.sendStatus(404);
     res.type(record.mime).sendFile(media.filePath(record.id), { dotfiles: 'allow' });
   });
 

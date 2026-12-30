@@ -38,8 +38,9 @@ async function signIn(env, web, platforms) {
   const flow = new URL(authorize.url).searchParams.get('flow');
   let page = authorize.text;
   for (const platform of platforms) {
-    if (platform === 'bluesky') {
-      const res = await web.post(`${env.base}/connect/bluesky`, { csrf: csrfOf(page), flow, handle: ' @Demo ', password: 'abcd-efgh-ijkl-mnop ' });
+    if (platform === 'bluesky' || platform === 'threads') {
+      const fields = platform === 'bluesky' ? { handle: ' @Demo ', password: 'abcd-efgh-ijkl-mnop ' } : { token: 'th-long-secret' };
+      const res = await web.post(`${env.base}/connect/${platform}`, { csrf: csrfOf(page), flow, ...fields });
       page = (await web.follow(`${env.base}${res.headers.get('location')}`)).text;
     } else {
       page = (await web.follow(`${env.base}/connect/${platform}/start?flow=${flow}`)).text;
@@ -73,7 +74,7 @@ const approvalForm = (html, extra = {}) => {
   return fields;
 };
 
-test('connect once, queue a week, approve, publish, measure and reply on all eight platforms', async (t) => {
+test('connect once, queue a week, approve, publish, measure and reply on every connected platform', async (t) => {
   const env = await start();
   t.after(env.close);
   const web = browser(env.base, PUBLIC);
@@ -82,7 +83,7 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   assert.equal(locked.status, 401);
   assert.match(locked.headers.get('www-authenticate'), /resource_metadata="https:\/\/brand\.test/);
 
-  const all = ['instagram', 'youtube', 'tiktok', 'facebook', 'threads', 'linkedin', 'x', 'bluesky'];
+  const all = ['instagram', 'youtube', 'tiktok', 'facebook', 'threads', 'x', 'bluesky'];
   const token = await signIn(env, web, all);
   const { call, client } = await mcpClient(env, token);
   const tools = (await client.listTools()).tools.map((x) => x.name);
@@ -105,7 +106,7 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   assert.match((await call('get_status')).brand_profile.positioning, /students/);
 
   const week = [
-    { platforms: ['instagram'], text: 'A photo from the lab #buildinpublic', media_ids: [photo] },
+    { platforms: ['instagram'], text: 'A clip from the lab #buildinpublic', media_ids: [video] },
     { platforms: ['youtube'], text: 'How it works', media_ids: [video], options: { title: 'I built this' } },
     { platforms: ['tiktok', 'facebook'], text: 'Ten seconds of the demo', media_ids: [video] },
     { platforms: ['threads', 'linkedin'], text: 'Shipped it (finally) https://example.com #demo' },
@@ -114,10 +115,11 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   ];
   const queued = await call('queue_posts', { posts: week });
   assert.deepEqual(queued.rejected, []);
-  assert.equal(queued.waiting_for_approval, 8);
+  assert.equal(queued.waiting_for_approval, 7);
+  assert.equal(queued.for_them_to_post, 1, 'LinkedIn is theirs to post');
   assert.equal(queued.approve_at, `${PUBLIC}/approve`);
 
-  const published = () => env.fake.calls.filter((c) => /media_publish|threads_publish|upload\/session|video\/init|222\/video_reels|rest\/posts|2\/tweets$|createRecord/.test(c.target) && c.method !== 'GET').length;
+  const published = () => env.fake.calls.filter((c) => /media_publish|threads_publish|upload\/session|video\/init|222\/video_reels|2\/tweets$|createRecord/.test(c.target) && c.method !== 'GET').length;
   await env.ctx.posts.publishDue();
   assert.equal(published(), 0, 'nothing goes out before approval');
 
@@ -125,7 +127,8 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   assert.match(again.rejected[0].problems.join(), /already queued/);
 
   const approve = await web.follow(`${env.base}/approve`);
-  assert.match(approve.text, /Waiting for your OK \(8\)/);
+  assert.match(approve.text, /Waiting for your OK \(7\)/);
+  assert.match(approve.text, /For you to post \(1\)/);
   assert.match(approve.text, /made for kids/);
   const forged = await web.post(`${env.base}/approve`, approvalForm(approve.text, { csrf: 'wrong' }));
   assert.equal(forged.status, 403);
@@ -136,11 +139,13 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   await env.ctx.posts.publishDue();
 
   const done = (await call('list_posts', { limit: 100 })).posts;
-  const bad = done.filter((p) => !['published', 'in_tiktok_inbox'].includes(p.status));
+  const byHand = done.find((p) => p.platform === 'linkedin');
+  assert.equal(byHand.status, 'ready');
+  await web.post(`${env.base}/posted`, { csrf, post: byHand.id });
+  const bad = done.filter((p) => !['published', 'in_tiktok_inbox', 'ready'].includes(p.status));
   assert.deepEqual(bad.map((p) => `${p.platform}: ${p.status} ${p.error}`), []);
   assert.equal(done.find((p) => p.platform === 'tiktok').status, 'in_tiktok_inbox');
-  const linkedin = env.fake.calls.find((c) => c.target === 'api.linkedin.com/rest/posts');
-  assert.equal(JSON.parse(linkedin.body).commentary, 'Shipped it \\(finally\\) https://example.com #demo');
+  assert.ok(!env.fake.calls.some((c) => c.target.includes('linkedin')), 'nothing is sent to LinkedIn');
   assert.ok(env.fake.calls.some((c) => c.target.startsWith('rupload.facebook.com')), 'upright short video goes out as a Reel');
 
   const stats = await call('get_analytics');
@@ -332,7 +337,7 @@ test('Reddit needs no sign-in: the post waits for the person, who presses Post o
   assert.equal(env.fake.calls.length, before, 'the server never sends anything to Reddit');
 
   const page = (await web.follow(`${env.base}/approve`)).text;
-  assert.match(page, /For you to post on Reddit \(2\)/);
+  assert.match(page, /For you to post \(2\)/);
   assert.doesNotMatch(page, /Nothing is waiting/);
   const [first, second] = [...page.matchAll(/class="big open" href="([^"]+)"/g)].map((m) => new URL(m[1].replaceAll('&amp;', '&')));
   assert.equal(first.origin + first.pathname, 'https://www.reddit.com/r/webdev/submit');
@@ -375,7 +380,7 @@ test('a long Reddit text is left out of the link and an edit keeps it waiting', 
   await client.close();
 });
 
-test('on your own computer only free platforms are offered; paid ones stay folded away', async (t) => {
+test('on your own computer every free platform connects with no server online; paid ones stay folded away', async (t) => {
   const fake = await startFakePlatforms();
   const config = loadConfig({}, { dataDir: tmpDir(), publicUrl: 'http://localhost:8787', testApiBase: fake.url, env: fakeKeys() });
   const ctx = createContext(config);
@@ -389,18 +394,21 @@ test('on your own computer only free platforms are offered; paid ones stay folde
   const client = new Client({ name: 'test', version: '1' });
   await client.connect(near);
   const status = JSON.parse((await client.callTool({ name: 'get_status', arguments: {} })).content[0].text);
-  assert.deepEqual(status.not_connected.sort(), ['bluesky', 'facebook', 'linkedin', 'youtube']);
-  assert.deepEqual(status.needs_online_server.sort(), ['instagram', 'threads', 'tiktok']);
+  assert.deepEqual(status.not_connected.sort(), ['bluesky', 'facebook', 'instagram', 'threads', 'tiktok', 'youtube']);
+  assert.deepEqual(status.always_by_hand.sort(), ['linkedin', 'reddit']);
   assert.match(status.paid.x, /\$0\.015/);
+  const queued = JSON.parse((await client.callTool({ name: 'queue_posts', arguments: { posts: [{ platforms: ['linkedin', 'threads'], text: 'No accounts yet' }] } })).content[0].text);
+  assert.equal(queued.for_them_to_post, 2);
+  assert.equal(queued.post_files.length, 2);
+  assert.ok(queued.post_files.every((file) => fs.existsSync(file)));
   await client.close();
 
   const page = (await browser(base, config.publicUrl).follow(`${base}/connect?k=${ctx.sessions.localKey()}`)).text;
   const [free, paid] = page.split('<details class="more">');
-  for (const name of ['Bluesky', 'LinkedIn', 'YouTube', 'Facebook Page']) assert.match(free, new RegExp(`Connect ${name}`));
-  for (const name of ['Instagram', 'Threads', 'TikTok', 'X \\(Twitter\\)']) {
-    assert.doesNotMatch(free, new RegExp(`Connect ${name}`));
-    assert.match(paid, new RegExp(`Connect ${name}`));
-  }
+  for (const name of ['Bluesky', 'Instagram', 'Threads', 'TikTok', 'YouTube', 'Facebook Page']) assert.match(free, new RegExp(`Connect ${name}`));
+  assert.doesNotMatch(page, /Connect LinkedIn/);
+  assert.doesNotMatch(free, /Connect X/);
+  assert.match(paid, /Connect X \(Twitter\)/);
   assert.match(paid, /usually cost money/);
   assert.match(paid, /\$0\.015 a post/);
 });

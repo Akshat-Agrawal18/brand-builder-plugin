@@ -8,6 +8,7 @@ export default {
   label: 'Facebook Page',
   needs: 'A Page you manage, not your personal profile.',
   keys: ['FACEBOOK_APP_ID', 'FACEBOOK_APP_SECRET'],
+  compose: () => 'https://www.facebook.com/',
   can: { analytics: true, comments: true, reply: true },
 
   authorizeUrl: ({ config }, { redirectUri, state }) =>

@@ -17,6 +17,7 @@ export default {
   keys: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
   can: { analytics: true, comments: true, reply: true },
   pkce: true,
+  compose: () => 'https://studio.youtube.com/',
 
   authorizeUrl: ({ config }, { redirectUri, state, challenge }) =>
     `https://accounts.google.com/o/oauth2/v2/auth?${query({

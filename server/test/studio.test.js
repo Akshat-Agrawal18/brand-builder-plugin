@@ -107,8 +107,9 @@ test('a carousel comes back as JPEG slides the person can queue', { skip: !hasFf
   const [stream] = probe(saved).streams;
   assert.deepEqual([stream.width, stream.height], [1080, 1350]);
   const queued = await call('queue_posts', { posts: [{ platforms: ['instagram'], text: 'Hello', media_ids: out.data.images.map((i) => i.media_id) }] });
-  // Nothing is connected here, so that is the only complaint: the slides themselves are fine for Instagram.
-  assert.ok(queued.data.rejected[0].problems.every((p) => /not connected|public https/.test(p)));
+  // Nothing is connected and pictures cannot be sent from a computer, so it waits for them to post it.
+  assert.deepEqual(queued.data.rejected, []);
+  assert.equal(queued.data.queued[0].status, 'ready');
   assert.deepEqual(fs.readdirSync(path.join(dataDir, 'work')), []);
   const bad = await call('make_media', { kind: 'images', scenes: [{ layout: 'photo', headline: 'No photo' }] });
   assert.match(bad.error, /needs a photo/);

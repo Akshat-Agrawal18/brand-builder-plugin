@@ -36,7 +36,15 @@ export default {
   keys: [],
   can: { analytics: true, comments: true, reply: true },
   // Connects with a small form instead of a redirect.
-  form: true,
+  form: {
+    help: 'https://bsky.app/settings/app-passwords',
+    steps: ['1. Tap here to make an app password', '2. Paste it below.'],
+    fields: [
+      { name: 'handle', type: 'text', label: 'Your handle', placeholder: 'name.bsky.social', autocomplete: 'username' },
+      { name: 'password', type: 'password', label: 'App password', placeholder: 'xxxx-xxxx-xxxx-xxxx', autocomplete: 'off' },
+    ],
+  },
+  compose: (post) => `https://bsky.app/intent/compose?text=${encodeURIComponent(post.text)}`,
 
   async connectWithForm({ config }, { handle, password }) {
     let name = String(handle || '').trim().replace(/^(https?:\/\/bsky\.app\/profile\/|@)/i, '').replace(/\/$/, '').toLowerCase();

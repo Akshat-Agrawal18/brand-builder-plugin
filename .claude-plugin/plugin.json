@@ -1,7 +1,7 @@
 {
   "name": "brand-builder",
-  "version": "0.6.0",
-  "description": "Build a personal brand with your AI agent: connect your social accounts once, decide how you want to be known, then plan, design and edit videos and images, approve, publish and measure through official platform APIs.",
+  "version": "0.7.0",
+  "description": "Build a personal brand with your AI agent: decide how you want to be known, then plan, design videos and images in code, approve, and post: copy-paste ready files, or through official platform APIs. Runs on your own computer.",
   "keywords": [
     "social-media",
     "personal-brand",

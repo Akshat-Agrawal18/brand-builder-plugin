@@ -21,32 +21,28 @@ export async function startFakePlatforms({ calls = [] } = {}) {
       back.searchParams.set('state', url.searchParams.get('state'));
       return { status: 302, headers: { Location: back.href } };
     }],
-    // Instagram
-    ['POST', /^api\.instagram\.com\/oauth\/access_token/, () => token('ig')],
-    ['GET', /^graph\.instagram\.com\/(refresh_)?access_(token)/, () => long('ig')],
-    ['GET', /^graph\.instagram\.com\/[^/]+\/me$/, () => ({ user_id: '111', username: 'demo.creator', account_type: 'BUSINESS', followers_count: 1200, media_count: 14 })],
-    ['POST', /^graph\.instagram\.com\/[^/]+\/\d+\/media$/, () => ({ id: id('igbox') })],
-    ['POST', /^graph\.instagram\.com\/.*\/media_publish$/, () => ({ id: id('igmedia') })],
-    ['POST', /^graph\.instagram\.com\/.*\/replies$/, () => ({ id: id('igreply') })],
-    ['GET', /^graph\.instagram\.com\/.*\/insights$/, ({ url }) => {
+    // Facebook
+    ['GET', /^graph\.facebook\.com\/.*\/oauth\/access_token$/, () => long('fb')],
+    ['POST', /^graph\.facebook\.com\/[^/]+\/111\/media$/, () => ({ id: id('igbox') })],
+    ['POST', /^graph\.facebook\.com\/[^/]+\/111\/media_publish$/, () => ({ id: id('igmedia') })],
+    ['POST', /^graph\.facebook\.com\/[^/]+\/igc\d+\/replies$/, () => ({ id: id('igreply') })],
+    ['GET', /^graph\.facebook\.com\/[^/]+\/igmedia\d+\/insights$/, ({ url }) => {
       const numbers = { views: 900, reach: 600, likes: 41, saved: 9, shares: 6, ig_reels_avg_watch_time: 7400, reels_skip_rate: 48 };
       return { data: url.searchParams.get('metric').split(',').filter((name) => name in numbers).map((name) => ({ name, values: [{ value: numbers[name] }] })) };
     }],
-    ['GET', /^graph\.instagram\.com\/.*\/comments$/, () => ({ data: [{ id: 'igc1', text: 'Love this', username: 'a.fan' }] })],
-    ['GET', /^graph\.instagram\.com\//, () => ({ status_code: 'FINISHED', permalink: 'https://www.instagram.com/p/demo/' })],
-    // Facebook
-    ['GET', /^graph\.facebook\.com\/.*\/oauth\/access_token$/, () => long('fb')],
+    ['GET', /^graph\.facebook\.com\/[^/]+\/igmedia\d+\/comments$/, () => ({ data: [{ id: 'igc1', text: 'Love this', username: 'a.fan' }] })],
+    ['GET', /^graph\.facebook\.com\/[^/]+\/(igbox|igmedia)\d+$/, () => ({ status_code: 'FINISHED', permalink: 'https://www.instagram.com/p/demo/' })],
+    ['GET', /^graph\.facebook\.com\/[^/]+\/111$/, () => ({ followers_count: 1200, media_count: 14 })],
     ['GET', /^graph\.facebook\.com\/[^/]+\/me$/, () => ({ id: 'fb-person' })],
     ['GET', /^openidconnect\.googleapis\.com\//, () => ({ sub: 'google-person' })],
-    ['GET', /^graph\.facebook\.com\/.*\/me\/accounts$/, () => ({ data: [{ id: '222', name: 'Demo Page', access_token: 'fb-page-secret' }, { id: '223', name: 'Second Page', access_token: 'fb-page2-secret' }] })],
+    ['GET', /^graph\.facebook\.com\/.*\/me\/accounts$/, () => ({ data: [{ id: '222', name: 'Demo Page', access_token: 'fb-page-secret', instagram_business_account: { id: '111', username: 'demo.creator' } }, { id: '223', name: 'Second Page', access_token: 'fb-page2-secret' }] })],
     ['POST', /^graph\.facebook\.com\/.*\/video_reels$/, ({ body }) => (String(body).includes('upload_phase=start') ? { video_id: 'reel1', upload_url: 'https://rupload.facebook.com/video-upload/reel1' } : { success: true })],
     ['POST', /^rupload\.facebook\.com\//, () => ({ success: true })],
     ['POST', /^graph\.facebook\.com\/.*\/(feed|photos|videos|comments)$/, () => ({ id: id('222_') })],
     ['GET', /^graph\.facebook\.com\/.*\/comments$/, () => ({ data: [{ id: 'fbc1', message: 'Nice', from: { name: 'A Fan' } }] })],
     ['GET', /^graph\.facebook\.com\//, () => ({ followers_count: 300, reactions: { summary: { total_count: 12 } }, comments: { summary: { total_count: 1 } } })],
     // Threads
-    ['POST', /^graph\.threads\.com\/oauth\/access_token/, () => token('th')],
-    ['GET', /^graph\.threads\.com\/(refresh_)?access_token/, () => long('th')],
+    ['GET', /^graph\.threads\.com\/refresh_access_token/, () => long('th')],
     ['GET', /^graph\.threads\.com\/v1\.0\/me$/, () => ({ id: '333', username: 'demo.creator' })],
     ['POST', /^graph\.threads\.com\/.*\/threads$/, () => ({ id: id('thbox') })],
     ['POST', /^graph\.threads\.com\/.*\/threads_publish$/, () => ({ id: id('thpost') })],
@@ -69,16 +65,6 @@ export async function startFakePlatforms({ calls = [] } = {}) {
     ['POST', /^open\.tiktokapis\.com\/.*video\/init\/$/, () => ok({ publish_id: id('ttpub'), upload_url: 'https://open-upload.tiktokapis.com/upload/1' })],
     ['PUT', /^open-upload\.tiktokapis\.com\//, () => ({ status: 201, body: {} })],
     ['POST', /^open\.tiktokapis\.com\/v2\/video\/list\/$/, () => ok({ videos: [] })],
-    // LinkedIn
-    ['POST', /^www\.linkedin\.com\/oauth\/v2\/accessToken$/, () => ({ access_token: 'li-access-secret', expires_in: 60 * 86400 })],
-    ['GET', /^api\.linkedin\.com\/v2\/userinfo$/, () => ({ sub: 'li-demo', name: 'Demo Person' })],
-    ['POST', /^api\.linkedin\.com\/rest\/images$/, () => ({ value: { uploadUrl: 'https://www.linkedin.com/dms-uploads/image', image: 'urn:li:image:1' } })],
-    ['POST', /^api\.linkedin\.com\/rest\/videos$/, ({ url, body }) => (url.searchParams.get('action') === 'initializeUpload' ? { value: { video: 'urn:li:video:1', uploadToken: '', uploadInstructions: [{ uploadUrl: 'https://www.linkedin.com/dms-uploads/video', firstByte: 0, lastByte: JSON.parse(body).initializeUploadRequest.fileSizeBytes - 1 }] } } : {})],
-    ['POST', /^api\.linkedin\.com\/rest\/documents$/, () => ({ value: { uploadUrl: 'https://www.linkedin.com/dms-uploads/document', document: 'urn:li:document:1' } })],
-    ['GET', /^api\.linkedin\.com\/rest\/documents\//, () => ({ status: 'AVAILABLE' })],
-    ['PUT', /^www\.linkedin\.com\/dms-uploads\//, () => ({ status: 201, headers: { etag: 'etag-1' }, body: {} })],
-    ['GET', /^api\.linkedin\.com\/rest\/videos\//, () => ({ status: 'AVAILABLE' })],
-    ['POST', /^api\.linkedin\.com\/rest\/posts$/, () => ({ status: 201, headers: { 'x-restli-id': `urn:li:share:${++n}` }, body: {} })],
     // X
     ['POST', /^api\.x\.com\/2\/oauth2\/token$/, () => token('x')],
     ['GET', /^api\.x\.com\/2\/users\/me$/, () => ({ data: { id: 'x-demo', username: 'demo_creator', public_metrics: { followers_count: 66 } } })],

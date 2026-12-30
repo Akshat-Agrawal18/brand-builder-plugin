@@ -1,4 +1,4 @@
-import { call, expiry, poll, query, PlatformError } from './http.js';
+import { call, expiry, query, PlatformError } from './http.js';
 
 const HOST = 'https://graph.threads.com';
 const api = (path) => `${HOST}/v1.0${path}`;
@@ -6,29 +6,25 @@ const api = (path) => `${HOST}/v1.0${path}`;
 export default {
   id: 'threads',
   label: 'Threads',
-  needs: 'Your Threads profile.',
-  // Works only with this server online on an https address.
-  online: true,
-  keys: ['THREADS_APP_ID', 'THREADS_APP_SECRET'],
+  needs: 'Text posts only. Posts with pictures are posted by hand.',
+  // Meta's app page makes the token, so nothing here needs a public web address or app keys.
+  keys: [],
+  form: {
+    help: 'https://developers.facebook.com/apps',
+    steps: ['1. Open your Meta app, Threads settings, then User Token Generator.', '2. Press Generate access token and paste it below.'],
+    fields: [{ name: 'token', type: 'password', label: 'Your Threads token', placeholder: 'Token', autocomplete: 'off' }],
+  },
   can: { analytics: true, comments: true, reply: true },
+  compose: (post) => `https://www.threads.com/intent/post?text=${encodeURIComponent(post.text)}`,
+  // Pictures and videos would need a public web address.
+  byHand: (_post, media) => media.length > 0,
 
-  authorizeUrl: ({ config }, { redirectUri, state }) =>
-    `https://threads.com/oauth/authorize?${query({
-      client_id: config.env.THREADS_APP_ID,
-      redirect_uri: redirectUri,
-      response_type: 'code',
-      scope: 'threads_basic,threads_content_publish,threads_read_replies,threads_manage_replies,threads_manage_insights',
-      state,
-    })}`,
-
-  async exchange({ config }, { code, redirectUri }) {
-    const short = await call(config, `${HOST}/oauth/access_token`, {
-      method: 'POST',
-      form: { client_id: config.env.THREADS_APP_ID, client_secret: config.env.THREADS_APP_SECRET, code, grant_type: 'authorization_code', redirect_uri: redirectUri },
-    });
-    const long = await call(config, `${HOST}/access_token?${query({ grant_type: 'th_exchange_token', client_secret: config.env.THREADS_APP_SECRET, access_token: short.access_token })}`);
-    const me = await call(config, api('/me?fields=id,username'), { token: long.access_token });
-    return { tokens: { access: long.access_token, expiresAt: expiry(long.expires_in) }, account: { id: String(me.id), name: `@${me.username}`, meta: {} } };
+  async connectWithForm({ config }, { token }) {
+    const access = String(token || '').trim();
+    if (!access) throw new PlatformError('Paste the token first.');
+    const me = await call(config, api('/me?fields=id,username'), { token: access });
+    // Tokens from that page last 60 days; they are renewed before then while the app is open.
+    return { tokens: { access, expiresAt: expiry(60 * 86400) }, account: { id: String(me.id), name: `@${me.username}`, meta: {} } };
   },
 
   async refresh({ config }, _account, tokens) {
@@ -40,26 +36,8 @@ export default {
     const { config } = ctx;
     const token = tokens.access;
     const create = (form) => call(config, api(`/${account.id}/threads`), { method: 'POST', token, form });
-    const ready = (id) =>
-      poll(config, async () => {
-        const res = await call(config, api(`/${id}?fields=status,error_message`), { token });
-        if (res.status === 'ERROR' || res.status === 'EXPIRED') throw new PlatformError(`Threads could not process the media: ${res.error_message || res.status}`);
-        return res.status === 'FINISHED';
-      });
-    const source = (m) => (m.kind === 'video' ? { media_type: 'VIDEO', video_url: ctx.publicUrlFor(m) } : { media_type: 'IMAGE', image_url: ctx.publicUrlFor(m) });
-    let container;
-    if (media.length > 1) {
-      const children = [];
-      for (const m of media) {
-        const child = await create({ ...source(m), is_carousel_item: true });
-        await ready(child.id);
-        children.push(child.id);
-      }
-      container = await create({ media_type: 'CAROUSEL', children: children.join(','), text: post.text, reply_to_id: post.replyTo });
-    } else {
-      container = await create({ ...(media.length ? source(media[0]) : { media_type: 'TEXT' }), text: post.text, reply_to_id: post.replyTo });
-    }
-    if (media.length) await ready(container.id);
+    if (media.length) throw new PlatformError('Only text posts can be sent to Threads from your computer.');
+    const container = await create({ media_type: 'TEXT', text: post.text, reply_to_id: post.replyTo });
     const published = await call(config, api(`/${account.id}/threads_publish`), { method: 'POST', token, form: { creation_id: container.id } });
     const info = await call(config, api(`/${published.id}?fields=permalink`), { token }).catch(() => ({}));
     return { remoteId: published.id, url: info.permalink };

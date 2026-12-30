@@ -85,7 +85,7 @@ export function mediaService(config, store) {
     const { ext, ...details } = found;
     const id = randomId(9);
     const stem = path.basename(name).replace(/\.[^.]*$/, '').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 40) || 'media';
-    const record = { id, userId, name: `${stem}.${ext}`, size: buffer.length, ...details, publicToken: randomId(24), createdAt: Date.now() };
+    const record = { id, userId, name: `${stem}.${ext}`, size: buffer.length, ...details, createdAt: Date.now() };
     fs.writeFileSync(filePath(id), buffer, { mode: 0o600 });
     store.update((db) => { db.media[id] = record; });
     return record;
@@ -95,10 +95,6 @@ export function mediaService(config, store) {
     add,
     filePath,
     bytes: (record) => fs.promises.readFile(filePath(record.id)),
-    publicUrl(record) {
-      if (!config.publicUrl.startsWith('https://') && !config.testApiBase) throw new Error('This platform fetches media from a public https address, so the server has to be deployed online for it.');
-      return `${config.publicUrl}/m/${record.publicToken}/${record.name}`;
-    },
     async addFromUrl(userId, url) {
       const buffer = config.testApiBase && url.startsWith(config.testApiBase) ? Buffer.from(await (await fetch(url)).arrayBuffer()) : await downloadPublic(url, MAX_BYTES);
       return add(userId, buffer, new URL(url).pathname.split('/').pop());

@@ -5,6 +5,8 @@ description: Make and edit videos, reels, shorts, images and carousels that look
 
 # Studio
 
+You make every visual yourself, in code. Never ask them to film, record a voice or their screen, or appear on camera.
+
 `make_media` (`kind` video or images), `inspect_media`, `get_render`. You write the words and pick layouts; the design system sets type, grid, colour and motion, so never fake them with symbols, spaces or line breaks.
 
 **Look:** agree once and save as `look` (theme, handle, optional series; brand colours only if they already have them). Themes: paper (warm editorial: writing, teaching, founders), ink (dark: tech, strong opinions), signal (crisp: data, how-to), forest (calm: wellbeing, craft). Keep one for weeks.
@@ -23,10 +25,10 @@ description: Make and edit videos, reels, shorts, images and carousels that look
 - **Reel/Short (15-30 s):** cover, point, list or number, quote or example, payoff. Frame one already moves and states the stake; no greeting or logo. End on a line that leads back into the cover rather than a goodbye card.
 - **Carousel (5-7):** cover, one step per slide, quote, end with one ask.
 - **LinkedIn document (8-10):** portrait images, then queue them with `options.format` `document` and a title.
-- **Talking head:** `footage` layout, `remove_silences`, `captions: "auto"`, one headline label on scene one.
+- **Talking head** (only from footage they chose to give): `footage` layout, `remove_silences`, `captions: "auto"`, one headline label on scene one.
 - **Thumbnail:** images, `landscape` or `vertical`, one `cover` scene.
 
-## Editing their footage
+## Editing their footage (only if they give it)
 
 1. `inspect_media` with `transcript: true` and read what was said (`words: true` only to cut inside a line).
 2. Cut with `start`/`end`. Open on the strongest sentence, not "hi guys".

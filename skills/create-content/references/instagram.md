@@ -19,7 +19,7 @@ Funny, amazing or worked-up gets passed on more than calm. Never fake fear or ou
 
 - **Reels reach strangers. Carousels get saves and repeat views.** Single photos are weakest. Under about 50,000 followers, lead with Reels and keep some carousels.
 - Reel length: 7-20 s to try openings, 30-60 s for a full idea. Over 3 minutes is not recommended to non-followers.
-- **First 3 seconds:** already moving, a line on screen, and the same promise spoken. No greeting, logo or slow setup.
+- **First 3 seconds:** already moving, with the promise on screen. No greeting, logo or slow setup.
 - Readable with the sound off. End on a line that leads back to the start, not on a goodbye card.
 - Carousel: 7-10 slides, cover carries the promise.
 
@@ -29,7 +29,7 @@ One topic per post. Say it in plain search words in the caption, on screen and i
 
 ## Tools in this plugin
 
-These need this plugin's own Instagram connection, so the server has to be online, **usually a paid host** (see `start`). The free vidIQ route does not take these options.
+Connected (through Facebook Login), the plugin posts reels and video stories from their computer. Photos and carousels they post by hand from `post_files`. These options work on connected video posts; on a hand post they appear as a step to switch on.
 
 - **Trial reel** (`options.format` `trial` or `trial_auto`): shown to non-followers first. For a bold idea or a second opening. Needs a public professional account; Instagram decides who gets trials. Change one thing between trials.
 - **Collaborators** (`options.collaborators`): the post shows on both profiles. Only people who already agreed.

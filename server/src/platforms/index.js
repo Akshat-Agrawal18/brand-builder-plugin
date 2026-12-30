@@ -12,9 +12,5 @@ export const platforms = [instagram, youtube, tiktok, facebook, threads, linkedi
 export const platformById = Object.fromEntries(platforms.map((p) => [p.id, p]));
 export const isConfigured = (platform, config) => platform.keys.every((key) => config.env[key]);
 
-// Why using a platform costs money here, or null when it is free. Setup offers only the free ones.
-export function costOf(platform, config) {
-  if (platform.paid) return platform.paid;
-  if (platform.online && !config.publicUrl.startsWith('https://')) return 'Needs this server online, usually a paid host.';
-  return null;
-}
+// Why using a platform costs money, or null when it is free. Setup offers only the free ones.
+export const costOf = (platform) => platform.paid || null;

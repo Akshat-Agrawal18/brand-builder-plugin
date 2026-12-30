@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { inspect } from '../src/media.js';
 import { isPrivateAddress, downloadPublic } from '../src/net.js';
 import { facets } from '../src/platforms/bluesky.js';
-import { littleText } from '../src/platforms/linkedin.js';
 import { chunkPlan } from '../src/platforms/tiktok.js';
 import { validate, xLength } from '../src/rules.js';
 import { scrub } from '../src/platforms/http.js';
@@ -27,7 +26,6 @@ test('private network addresses are refused', async () => {
 test('platform text rules', () => {
   assert.equal(xLength('ab https://example.com/a/very/long/path'), 26);
   assert.equal(xLength('日本'), 4);
-  assert.equal(littleText('a (b) #tag # alone'), 'a \\(b\\) #tag \\# alone');
   assert.match(validate({ platform: 'x', text: 'a'.repeat(281) }, []).join(), /280/);
   assert.match(validate({ platform: 'instagram', text: 'hi' }, []).join(), /photo or video/);
   const [link, tag] = facets('é https://a.co #go');
