@@ -1,6 +1,6 @@
 import { platformById } from './platforms/index.js';
 import { community } from './platforms/reddit.js';
-import { validate } from './rules.js';
+import { advise, collaboratorsOf, validate } from './rules.js';
 import { randomId, sha256 } from './store.js';
 
 const DAY = 86400_000;
@@ -25,6 +25,11 @@ export function postService(ctx) {
   const { config, store, media, accounts } = ctx;
 
   const mediaFor = (db, post) => post.mediaIds.map((id) => db.media[id]);
+  // "@sam" and "sam" are the same person.
+  function tidy(post) {
+    const names = post.options.collaborators;
+    if (names) post.options = { ...post.options, collaborators: [...new Set(names.map((name) => name.trim().replace(/^@/, '')).filter(Boolean))] };
+  }
 
   function parseTime(value) {
     if (!value) return null;
@@ -41,6 +46,7 @@ export function postService(ctx) {
     if (post.platform === 'tiktok' && config.tiktokAudited) return 'TikTok requires you to pick the audience yourself';
     if (post.platform === 'youtube' && post.options.madeForKids == null && user.settings.madeForKids == null) return 'YouTube requires you to say if it is made for kids';
     if (post.options.brandedContent || post.options.yourBrand) return 'paid or promotional posts need your check';
+    if (collaboratorsOf(post).length) return 'it invites someone else to the post';
     return null;
   }
 
@@ -78,6 +84,7 @@ export function postService(ctx) {
       const user = store.user(db, userId);
       const queued = [];
       const rejected = [];
+      const tips = new Set();
       items.forEach((item, index) => {
         for (const platform of item.platforms) {
           const own = item.per_platform?.[platform] || {};
@@ -98,11 +105,13 @@ export function postService(ctx) {
             mediaIds: own.media_ids ?? item.media_ids ?? [],
             replyTo: item.reply_to || undefined,
             pillar: item.pillar,
+            test: item.test,
             publishAt,
             status: waitingStatus(platform),
             createdAt: Date.now(),
           };
           if (platform === 'reddit') post.options.subreddit = community(post.options.subreddit);
+          tidy(post);
           const problems = check(db, user, post);
           if (problems.length) {
             rejected.push({ item: index + 1, platform, problems });
@@ -118,9 +127,10 @@ export function postService(ctx) {
           else if (user.settings.autopilot) post.note = `Waiting for you: ${why}.`;
           db.posts[post.id] = post;
           queued.push(post);
+          for (const tip of advise(post, mediaFor(db, post))) tips.add(tip);
         }
       });
-      return { queued, rejected };
+      return { queued, rejected, tips: [...tips] };
     });
   }
 
@@ -137,6 +147,7 @@ export function postService(ctx) {
       else if (['failed', 'missed'].includes(post.status)) next.publishAt = null;
       next.status = waitingStatus(post.platform);
       if (post.platform === 'reddit') next.options = { ...next.options, subreddit: community(next.options.subreddit) };
+      tidy(next);
       next.accountId = db.users[userId].accounts[post.platform]?.id;
       delete next.approvedAt;
       delete next.approvedHash;
@@ -154,6 +165,17 @@ export function postService(ctx) {
       if (!post || post.userId !== userId) throw new Error('No such post.');
       if (!['needs_approval', 'ready', 'scheduled', 'failed', 'missed', 'unknown'].includes(post.status)) throw new Error(`A post that is ${post.status} cannot be cancelled here.`);
       post.status = 'cancelled';
+      return post;
+    });
+  }
+
+  // Numbers the person reads off the app, for platforms that share none with apps like this.
+  function logResults(userId, postId, results) {
+    return store.update((db) => {
+      const post = db.posts[postId];
+      if (!post || post.userId !== userId) throw new Error('No such post.');
+      if (!['published', 'in_tiktok_inbox'].includes(post.status)) throw new Error('Numbers can be saved for a published post only.');
+      post.results = { ...post.results, ...results };
       return post;
     });
   }
@@ -268,5 +290,5 @@ export function postService(ctx) {
 
   const list = (userId) => Object.values(store.read().posts).filter((p) => p.userId === userId).sort((a, b) => (a.publishAt || a.createdAt) - (b.publishAt || b.createdAt));
 
-  return { queue, edit, cancel, approve, markPosted, publishDue, list };
+  return { queue, edit, cancel, approve, markPosted, logResults, publishDue, list };
 }

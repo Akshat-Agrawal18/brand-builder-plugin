@@ -2,18 +2,21 @@
 
 A plugin for AI agents that helps you build a personal brand. Say how you want to be known, and your agent plans, writes, designs, edits, queues and measures posts through each platform's official API. Nothing goes out until you approve it.
 
-> **Status:** early version (0.5.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
+> **Status:** early version (0.6.0). All tests run against stand-in platforms. It has not yet been run against a real platform or account.
 
 ![A post and two video frames made by the plugin](docs/images/made.jpg)
 
 ## What it does
 
-- **Position and plan.** A few short questions, then a strategy and a week of posts.
+- **Position and plan.** A few short questions, then a strategy, profile text to paste in and a week of posts.
+- **Platform playbooks.** How to write for Instagram and LinkedIn: openings, shapes, what gets shared, and which common claims are unconfirmed.
 - **Make.** Reels, shorts, carousels and covers in four themes, with motion and original music.
 - **Edit.** Trim your footage, cut pauses, crop to 9:16, add captions and music.
 - **Publish.** Instagram, Facebook Pages, Threads, YouTube, TikTok, LinkedIn, X (paid) and Bluesky.
+- **Instagram trial reels, collaborators and AI label.** Shown on the approval page before you say yes.
+- **LinkedIn swipeable documents.** Your slides become one PDF post.
 - **Reddit.** No sign-in. It writes the post and opens Reddit's post screen filled in; you press Post.
-- **Learn.** Reads results and comments where the platform allows it.
+- **Learn.** Reads results and comments where the platform allows it, compares each post with your own usual one, and keeps the numbers you read off LinkedIn.
 
 Each platform allows different things. See [what each one allows](docs/PLATFORM-RULES.md).
 
@@ -99,7 +102,7 @@ When it runs on your own computer:
 - **Pause everything** with one button. The agent can pause, not resume.
 - A missed time is never posted late, and a failed post is never retried by itself.
 - On Reddit: one community per post, no copies in other communities, at most two a day, no votes or comments.
-- No follows, likes, DMs, engagement pods or bought followers.
+- No follows, likes, DMs, auto-comments, engagement pods or bought followers.
 
 ## Things to ask
 
@@ -119,6 +122,8 @@ Everything stays in `~/.brand-builder` on the computer or server that runs it. S
 - On-screen text supports the Latin alphabet only.
 - No AI-generated footage or talking avatars.
 - Captions and music have not been checked with a real speech model or by ear.
+- Trial reels, collaborators, the AI label and LinkedIn documents have only run against stand-in platforms. After your first trial reel, check in Instagram that it went out as a trial.
+- No comment-to-DM replies and no ads.
 - Reddit: no results or comments are read, and photos or videos are added by hand on Reddit's screen. Its filled-in screen has not been checked with a signed-in account; if the text box is empty, paste (the text is copied for you).
 
 ## Development

@@ -28,7 +28,10 @@ export async function startFakePlatforms({ calls = [] } = {}) {
     ['POST', /^graph\.instagram\.com\/[^/]+\/\d+\/media$/, () => ({ id: id('igbox') })],
     ['POST', /^graph\.instagram\.com\/.*\/media_publish$/, () => ({ id: id('igmedia') })],
     ['POST', /^graph\.instagram\.com\/.*\/replies$/, () => ({ id: id('igreply') })],
-    ['GET', /^graph\.instagram\.com\/.*\/insights$/, () => ({ data: [{ name: 'views', values: [{ value: 900 }] }, { name: 'likes', values: [{ value: 41 }] }] })],
+    ['GET', /^graph\.instagram\.com\/.*\/insights$/, ({ url }) => {
+      const numbers = { views: 900, reach: 600, likes: 41, saved: 9, shares: 6, ig_reels_avg_watch_time: 7400, reels_skip_rate: 48 };
+      return { data: url.searchParams.get('metric').split(',').filter((name) => name in numbers).map((name) => ({ name, values: [{ value: numbers[name] }] })) };
+    }],
     ['GET', /^graph\.instagram\.com\/.*\/comments$/, () => ({ data: [{ id: 'igc1', text: 'Love this', username: 'a.fan' }] })],
     ['GET', /^graph\.instagram\.com\//, () => ({ status_code: 'FINISHED', permalink: 'https://www.instagram.com/p/demo/' })],
     // Facebook
@@ -71,6 +74,8 @@ export async function startFakePlatforms({ calls = [] } = {}) {
     ['GET', /^api\.linkedin\.com\/v2\/userinfo$/, () => ({ sub: 'li-demo', name: 'Demo Person' })],
     ['POST', /^api\.linkedin\.com\/rest\/images$/, () => ({ value: { uploadUrl: 'https://www.linkedin.com/dms-uploads/image', image: 'urn:li:image:1' } })],
     ['POST', /^api\.linkedin\.com\/rest\/videos$/, ({ url, body }) => (url.searchParams.get('action') === 'initializeUpload' ? { value: { video: 'urn:li:video:1', uploadToken: '', uploadInstructions: [{ uploadUrl: 'https://www.linkedin.com/dms-uploads/video', firstByte: 0, lastByte: JSON.parse(body).initializeUploadRequest.fileSizeBytes - 1 }] } } : {})],
+    ['POST', /^api\.linkedin\.com\/rest\/documents$/, () => ({ value: { uploadUrl: 'https://www.linkedin.com/dms-uploads/document', document: 'urn:li:document:1' } })],
+    ['GET', /^api\.linkedin\.com\/rest\/documents\//, () => ({ status: 'AVAILABLE' })],
     ['PUT', /^www\.linkedin\.com\/dms-uploads\//, () => ({ status: 201, headers: { etag: 'etag-1' }, body: {} })],
     ['GET', /^api\.linkedin\.com\/rest\/videos\//, () => ({ status: 'AVAILABLE' })],
     ['POST', /^api\.linkedin\.com\/rest\/posts$/, () => ({ status: 201, headers: { 'x-restli-id': `urn:li:share:${++n}` }, body: {} })],

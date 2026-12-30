@@ -151,8 +151,9 @@ test('the tools stay cheap to carry and still refuse what they refused', async (
   const { client, call } = await session();
   const { tools } = await client.listTools();
   // Sent to the model on every turn: a change that grows it past this needs a reason.
+  // 0.6.0 raised it from 9500 for log_results, trial reels, collaborators and document posts.
   const size = client.getInstructions().length + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;
-  assert.ok(size < 9500, `tools and instructions are ${size} characters`);
+  assert.ok(size < 10200, `tools and instructions are ${size} characters`);
   for (const [args, problem] of [
     [{ kind: 'images', scenes: Array(11).fill({ headline: 'x' }) }, /scenes/],
     [{ kind: 'video', scenes: [{ headline: 'x'.repeat(221) }] }, /scenes\.0\.headline/],

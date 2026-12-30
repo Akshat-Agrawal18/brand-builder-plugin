@@ -1,4 +1,5 @@
 import { contentHash } from '../posts.js';
+import { collaboratorsOf, isDocument, isTrial } from '../rules.js';
 import { submitUrl } from '../platforms/reddit.js';
 
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -128,6 +129,16 @@ function preview(m) {
 
 const when = (time) => (time ? `<time datetime="${new Date(time).toISOString()}">${new Date(time).toISOString().slice(0, 16).replace('T', ' ')} UTC</time>` : 'Right after you approve');
 
+// The choices that change what happens when it goes out, in words, so approving covers them.
+function choices(p) {
+  const lines = [];
+  if (isDocument(p)) lines.push(`Posts as one document to swipe through: “${p.options.title}”`);
+  if (isTrial(p)) lines.push(p.options.format === 'trial_auto' ? 'Trial reel: non-followers see it first. If it does well, Instagram shows your followers too.' : 'Trial reel: only non-followers see it, unless you share it with followers in Instagram.');
+  if (collaboratorsOf(p).length) lines.push(`Invites ${collaboratorsOf(p).map((name) => `@${name}`).join(', ')} to co-author it`);
+  if (p.platform === 'instagram' && p.options.syntheticMedia) lines.push('Labelled as made with AI');
+  return lines.map((line) => `<p class="soft">${esc(line)}</p>`).join('');
+}
+
 function youtubeFields(p, user) {
   const kids = p.options.madeForKids ?? user.settings.madeForKids;
   return `<p><strong>Title:</strong> ${esc(p.options.title)}</p>
@@ -170,13 +181,14 @@ export function approvePage({ posts, media, user, csrf, platforms, creator, tikt
   const waiting = posts.filter((p) => p.status === 'needs_approval').sort((a, b) => (a.publishAt || 0) - (b.publishAt || 0));
   const cards = waiting.map((p) => {
     let extra = p.note ? `<p class="warn">${esc(p.note)}</p>` : '';
+    extra += choices(p);
     if (p.platform === 'youtube' && !p.replyTo) extra += youtubeFields(p, user);
     if (p.platform === 'tiktok') extra += tiktokAudited ? tiktokFields(p, creator) : '<p class="soft">Goes to your TikTok inbox. You tap Post in the TikTok app.</p>';
     if (p.platform === 'x') extra += `<p class="soft">X charges the app owner about $${/https?:\/\//.test(p.text) ? '0.20 (it has a link)' : '0.015'} for this post.</p>`;
     return `<div class="card post">${head(p)}${extra}${hidden(`p_${p.id}_seen`, contentHash(p))}<label class="row"><input type="checkbox" name="p_${p.id}_skip"> Skip this one</label></div>`;
   });
   const ready = posts.filter((p) => p.status === 'ready').sort((a, b) => (a.publishAt || 0) - (b.publishAt || 0));
-  const scheduled = posts.filter((p) => p.status === 'scheduled').map((p) => `<div class="card">${head(p)}<form method="post" action="/cancel">${hidden('csrf', csrf)}${hidden('post', p.id)}<button class="quiet" data-busy="Cancelling…">Cancel this post</button></form></div>`);
+  const scheduled = posts.filter((p) => p.status === 'scheduled').map((p) => `<div class="card">${head(p)}${choices(p)}<form method="post" action="/cancel">${hidden('csrf', csrf)}${hidden('post', p.id)}<button class="quiet" data-busy="Cancelling…">Cancel this post</button></form></div>`);
   const past = posts.filter((p) => !['needs_approval', 'ready', 'scheduled', 'cancelled'].includes(p.status)).slice(-15).reverse()
     .map((p) => `<div class="card"><p><strong>${esc(label[p.platform])}</strong> <span class="soft">${esc(p.status.replaceAll('_', ' '))}</span></p><p class="text">${esc((p.platform === 'reddit' ? p.options.title : p.text).slice(0, 140))}</p>${p.error ? `<p class="warn">${esc(p.error)}</p>` : ''}${p.note ? `<p class="soft">${esc(p.note)}</p>` : ''}${p.url ? `<p><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">See it</a></p>` : ''}</div>`);
   // The button sits after the last post on purpose: approving should pass by everything it approves.

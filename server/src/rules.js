@@ -17,6 +17,11 @@ export function xLength(text) {
 
 const LIMITS = { instagram: 2200, youtube: 5000, tiktok: 2200, facebook: 63206, threads: 500, linkedin: 3000, x: 280, bluesky: 300, reddit: 40000 };
 const count = { x: xLength, bluesky: graphemes, threads: graphemes };
+const hashtags = (text) => (text.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+
+export const isTrial = (post) => post.platform === 'instagram' && ['trial', 'trial_auto'].includes(post.options?.format);
+export const isDocument = (post) => post.platform === 'linkedin' && post.options?.format === 'document';
+export const collaboratorsOf = (post) => (post.platform === 'instagram' ? post.options?.collaborators || [] : []);
 
 export function validate(post, media) {
   const { platform, text = '', options = {}, replyTo } = post;
@@ -40,8 +45,15 @@ export function validate(post, media) {
       if (media.length > 10) fail('Instagram carousels hold up to 10 items.');
       if (images.some((m) => m.mime !== 'image/jpeg')) fail('Instagram only accepts JPEG photos. Convert the image to JPEG.');
       if (videos.some((m) => m.mime === 'video/webm')) fail('Instagram videos must be MP4 or MOV.');
-      if ((text.match(/#[\p{L}\p{N}_]+/gu) || []).length > 30) fail('Instagram allows 30 hashtags.');
+      // Instagram's own app stops at 5 since December 2025, though its developer pages still say 30.
+      if (hashtags(text) > 5) fail('Instagram allows 5 hashtags. Keep the 3 to 5 that say what the post is about.');
       if (options.format === 'story' && media.length > 1) fail('A story is a single photo or video.');
+      if (isTrial(post) && (videos.length !== 1 || media.length !== 1)) fail('A trial reel is a single video.');
+      if (collaboratorsOf(post).length) {
+        if (collaboratorsOf(post).length > 3) fail('Instagram takes up to 3 collaborators.');
+        if (collaboratorsOf(post).some((name) => !/^[A-Za-z0-9._]{1,30}$/.test(name))) fail('A collaborator is an Instagram username, like "sam.codes".');
+        if (options.format === 'story' || isTrial(post)) fail('Stories and trial reels cannot have collaborators.');
+      }
       break;
     case 'youtube':
       if (videos.length !== 1 || media.length !== 1) fail('YouTube takes exactly one video. Community posts are not open to apps.');
@@ -64,6 +76,12 @@ export function validate(post, media) {
     case 'linkedin':
       if (images.length > 20 || videos.length > 1) fail('LinkedIn takes up to 20 photos or one video.');
       if (videos.some((m) => m.mime !== 'video/mp4' || m.size > 500 * MB)) fail('LinkedIn videos must be MP4 up to 500 MB.');
+      if (isDocument(post)) {
+        if (videos.length || images.length < 2) fail('A document post needs 2 or more pictures, which become its pages.');
+        if (images.some((m) => m.mime !== 'image/jpeg')) fail('Document pages must be JPEG pictures; make_media makes them.');
+        if (images.reduce((sum, m) => sum + m.size, 0) > 90 * MB) fail('LinkedIn documents can be up to 100 MB.');
+        if (!options.title?.trim()) fail('A document post needs options.title, shown above the pages.');
+      }
       break;
     case 'x':
       if (images.length > 4 || videos.length > 1) fail('X takes up to 4 photos or one video.');
@@ -85,4 +103,20 @@ export function validate(post, media) {
       fail(`Unknown platform ${platform}.`);
   }
   return errors;
+}
+
+// Not limits, only what tends to cost reach there. Vendor studies, not platform promises.
+export function advise(post, media) {
+  const { platform, text = '', options = {}, replyTo } = post;
+  const tips = [];
+  if (replyTo) return tips;
+  if (platform === 'linkedin') {
+    if (text.split('\n')[0].length > 140) tips.push('Phones cut the text at about 140 characters: make the first line shorter.');
+    if (hashtags(text) > 3) tips.push('0 to 2 hashtags tend to reach further on LinkedIn.');
+    if (options.link || /https?:\/\//.test(text)) tips.push('A link usually costs reach: leave it out for reach, or for clicks put it at the end of the text, without options.link, so there is no preview card.');
+  }
+  if (platform === 'instagram' && options.format !== 'story' && media.some((m) => m.duration > 180)) {
+    tips.push('Reels over 3 minutes are not recommended to people who do not follow them.');
+  }
+  return tips;
 }

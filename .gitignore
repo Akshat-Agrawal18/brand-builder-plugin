@@ -5,6 +5,6 @@ release/
 db.json
 secret.key
 local.key
-dist/meta.json
+**/dist/meta.json
 .env
 .DS_Store

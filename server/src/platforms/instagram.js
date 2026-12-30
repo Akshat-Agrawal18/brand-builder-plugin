@@ -1,7 +1,16 @@
 import { call, expiry, poll, query, PlatformError } from './http.js';
+import { isTrial } from '../rules.js';
 
 const HOST = 'https://graph.instagram.com';
 const base = (config) => `${HOST}/${config.graphVersion}`;
+
+// Watch time arrives in milliseconds; skip rate is the share who left in the first 3 seconds.
+const tidyMetrics = (data) => Object.fromEntries(data.map(({ name, values }) => {
+  const value = values?.[0]?.value;
+  if (name === 'ig_reels_avg_watch_time') return ['watch_seconds', value == null ? value : Math.round(value / 100) / 10];
+  if (name === 'reels_skip_rate') return ['skip_pct', value];
+  return [name, value];
+}));
 
 export default {
   id: 'instagram',
@@ -56,6 +65,11 @@ export default {
       });
     const source = (m) => (m.kind === 'video' ? { video_url: ctx.publicUrlFor(m) } : { image_url: ctx.publicUrlFor(m) });
     const story = post.options.format === 'story';
+    // What goes on the post itself, never on the pages of a carousel.
+    const whole = {
+      is_ai_generated: post.options.syntheticMedia ? true : undefined,
+      collaborators: post.options.collaborators?.length ? JSON.stringify(post.options.collaborators) : undefined,
+    };
     let container;
     if (media.length > 1) {
       const children = [];
@@ -64,10 +78,12 @@ export default {
         await ready(child.id);
         children.push(child.id);
       }
-      container = await create({ media_type: 'CAROUSEL', children: children.join(','), caption: post.text });
+      container = await create({ media_type: 'CAROUSEL', children: children.join(','), caption: post.text, ...whole });
     } else {
       const [m] = media;
-      container = await create({ ...source(m), caption: story ? undefined : post.text, media_type: story ? 'STORIES' : m.kind === 'video' ? 'REELS' : undefined });
+      // A trial reel is shown to non-followers first; "auto" lets Instagram pass it on to followers if it does well.
+      const trial = isTrial(post) ? JSON.stringify({ graduation_strategy: post.options.format === 'trial_auto' ? 'SS_PERFORMANCE' : 'MANUAL' }) : undefined;
+      container = await create({ ...source(m), caption: story ? undefined : post.text, media_type: story ? 'STORIES' : m.kind === 'video' ? 'REELS' : undefined, trial_params: trial, alt_text: m.kind === 'image' && !story ? post.options.alt : undefined, ...whole });
     }
     await ready(container.id);
     const published = await call(config, `${base(config)}/${account.id}/media_publish`, { method: 'POST', token, form: { creation_id: container.id } });
@@ -80,8 +96,13 @@ export default {
     const me = await call(config, `${base(config)}/me?fields=followers_count,media_count`, { token });
     const out = { account: { followers: me.followers_count, posts: me.media_count }, posts: {} };
     for (const post of posts) {
-      const insights = await call(config, `${base(config)}/${post.remoteId}/insights?metric=views,reach,likes,comments,saved,shares`, { token }).catch((e) => ({ error: e.message }));
-      out.posts[post.id] = insights.data ? Object.fromEntries(insights.data.map((m) => [m.name, m.values?.[0]?.value])) : { unavailable: insights.error };
+      const story = post.options.format === 'story';
+      const plain = story ? 'views,reach,shares' : 'views,reach,likes,comments,saved,shares';
+      // Instagram refuses a whole request for one metric the post's type lacks.
+      const extra = post.kind === 'video' && !story ? 'ig_reels_avg_watch_time,reels_skip_rate' : 'follows,profile_visits';
+      const read = (metrics) => call(config, `${base(config)}/${post.remoteId}/insights?metric=${metrics}`, { token });
+      const insights = await read(`${plain},${extra}`).catch(() => read(plain)).catch((e) => ({ error: e.message }));
+      out.posts[post.id] = insights.data ? tidyMetrics(insights.data) : { unavailable: insights.error };
     }
     return out;
   },

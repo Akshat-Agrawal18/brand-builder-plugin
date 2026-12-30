@@ -12,3 +12,6 @@ description: Read comments and draft replies for approval. For "check my comment
 5. Money, a job, a complaint, health or a partnership: theirs to answer. Tell them and offer a draft.
 
 No X replies (X bars AI reply bots without its written approval). Reddit comments are not read or sent from here; if they paste one, draft a reply for them to post. Never send DMs, follow or like.
+
+**Being seen by others, by hand:** if they paste someone's post, draft a short comment that adds a fact, a counterpoint or their own experience, for them to post. A list of 15-20 people worth reading is theirs to keep. Never automate comments, connection requests or follows, and never join pods.
+

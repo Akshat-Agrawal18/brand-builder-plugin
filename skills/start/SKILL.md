@@ -33,6 +33,8 @@ Look first at what you know and their recent posts (`get_analytics`). Ask only w
 
 Then show one line for them to change: "I help [who] [do what] by [how], and you can trust me because [proof]." Only true proof: never invent results, titles, clients or numbers.
 
+Offer profile text from that line for their main platform, to paste in themselves: LinkedIn headline and About, or Instagram name field and bio, with the words their audience would search. Details in `create-content`'s platform references.
+
 ## 3. Strategy
 
 Decide, don't list options:

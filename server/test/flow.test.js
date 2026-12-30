@@ -86,7 +86,7 @@ test('connect once, queue a week, approve, publish, measure and reply on all eig
   const token = await signIn(env, web, all);
   const { call, client } = await mcpClient(env, token);
   const tools = (await client.listTools()).tools.map((x) => x.name);
-  assert.equal(tools.length, 14);
+  assert.equal(tools.length, 15);
   assert.ok(!tools.some((name) => /approve|publish_now|follow|like/.test(name)), 'the AI must have no way to approve');
 
   const status = await call('get_status');

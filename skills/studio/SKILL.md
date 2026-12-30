@@ -20,8 +20,9 @@ description: Make and edit videos, reels, shorts, images and carousels that look
 
 ## Shapes
 
-- **Reel/Short (15-30 s):** cover, point, list or number, quote or example, end.
+- **Reel/Short (15-30 s):** cover, point, list or number, quote or example, payoff. Frame one already moves and states the stake; no greeting or logo. End on a line that leads back into the cover rather than a goodbye card.
 - **Carousel (5-7):** cover, one step per slide, quote, end with one ask.
+- **LinkedIn document (8-10):** portrait images, then queue them with `options.format` `document` and a title.
 - **Talking head:** `footage` layout, `remove_silences`, `captions: "auto"`, one headline label on scene one.
 - **Thumbnail:** images, `landscape` or `vertical`, one `cover` scene.
 

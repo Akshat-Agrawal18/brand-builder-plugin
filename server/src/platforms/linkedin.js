@@ -1,4 +1,6 @@
 import { call, expiry, poll, query, PlatformError } from './http.js';
+import { jpegsToPdf } from '../pdf.js';
+import { isDocument } from '../rules.js';
 
 const API = 'https://api.linkedin.com';
 const headers = (config) => ({ 'Linkedin-Version': config.linkedinVersion, 'X-Restli-Protocol-Version': '2.0.0' });
@@ -33,14 +35,27 @@ export default {
     const rest = (path, options) => call(config, `${API}/rest${path}`, { token, ...options, headers: headers(config) });
     let content;
     const [first] = media;
-    if (first?.kind === 'image') {
+    if (isDocument(post)) {
+      // The pictures become the pages of one PDF, which LinkedIn shows as a swipeable post.
+      const pdf = jpegsToPdf(await Promise.all(media.map((m) => ctx.bytesFor(m))));
+      const init = await rest('/documents?action=initializeUpload', { method: 'POST', json: { initializeUploadRequest: { owner } } });
+      await call(config, init.value.uploadUrl, { method: 'PUT', token, headers: { 'Content-Type': 'application/pdf' }, body: pdf, timeoutMs: 600_000 });
+      await poll(config, async () => {
+        // A posting-only sign-in may not be allowed to look the document up; then give it a moment and carry on.
+        const found = await rest(`/documents/${encodeURIComponent(init.value.document)}`, {}).catch((e) => (e.status === 403 ? { status: 'UNSEEN' } : Promise.reject(e)));
+        if (found.status === 'PROCESSING_FAILED') throw new PlatformError('LinkedIn could not process the document.');
+        return found.status === 'AVAILABLE' || found.status === 'UNSEEN';
+      });
+      content = { media: { id: init.value.document, title: post.options.title.slice(0, 100) } };
+    } else if (first?.kind === 'image') {
       const images = [];
       for (const m of media) {
         const init = await rest('/images?action=initializeUpload', { method: 'POST', json: { initializeUploadRequest: { owner } } });
         await call(config, init.value.uploadUrl, { method: 'PUT', token, headers: { 'Content-Type': m.mime }, body: await ctx.bytesFor(m), timeoutMs: 600_000 });
         images.push(init.value.image);
       }
-      content = images.length === 1 ? { media: { id: images[0] } } : { multiImage: { images: images.map((id) => ({ id })) } };
+      const altText = post.options.alt;
+      content = images.length === 1 ? { media: { id: images[0], altText } } : { multiImage: { images: images.map((id) => ({ id, altText })) } };
     } else if (first?.kind === 'video') {
       const init = await rest('/videos?action=initializeUpload', { method: 'POST', json: { initializeUploadRequest: { owner, fileSizeBytes: first.size, uploadCaptions: false, uploadThumbnail: false } } });
       const bytes = await ctx.bytesFor(first);
