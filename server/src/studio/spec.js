@@ -14,7 +14,7 @@ const frame = {
   kicker: z.string().max(60).optional().describe('small label above headline'),
   headline: z.string().max(220).optional().describe('under 9 words; *asterisk* 1-2 key words'),
   body: z.string().max(280).optional().describe('1-2 sentences'),
-  items: z.array(z.string().max(110)).max(6).optional().describe('list; chat: theirs first; terminal: "$ " lines type'),
+  items: z.array(z.string().max(110)).max(6).optional().describe('list; chat: theirs first; terminal: "$ " lines type; swap: [was, now]'),
   number: z.string().max(8).optional().describe('number layout, e.g. "73%"'),
   attribution: z.string().max(60).optional().describe('quote author, or handle on end card'),
   flood: z.boolean().default(false).describe('accent-colour fill, once per piece'),
@@ -29,6 +29,8 @@ const scene = z.object({
   ...frame,
   seconds: z.number().min(1).max(60).optional().describe('card/photo length; default = reading time'),
   say: z.string().max(220).optional().describe('timed captions'),
+  area: z.array(z.number().min(0).max(1)).length(4).optional().describe('screen: part shown [x,y,w,h] 0-1'),
+  tap: z.array(z.number().min(0).max(1)).length(2).optional().describe('screen: spot to zoom to [x,y]'),
   start: z.number().min(0).optional().describe('cut source from, s'),
   end: z.number().positive().optional().describe('cut source to, s'),
   speed: z.number().min(0.5).max(2).default(1).describe('0.5-2'),
@@ -41,7 +43,7 @@ const scene = z.object({
 export const videoSpec = z.object({
   format: z.enum(Object.keys(FORMATS)).default('vertical'),
   scenes: z.array(scene).min(1).max(20),
-  transition: z.enum(['cut', 'fade', 'slide', 'zoom']).default('cut'),
+  transition: z.enum(['cut', 'fade', 'slide']).default('cut'),
   sound_effects: z.boolean().default(true),
   captions: z
     .union([z.literal('auto'), z.array(z.object({ from: z.number().min(0), to: z.number().positive(), text: z.string().max(200) })).max(200)])

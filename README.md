@@ -12,7 +12,7 @@ It runs on your own computer. No server to rent, no posting service in between. 
 
 - **Position and plan.** A few short questions, then a strategy, profile text to paste in and a week of posts.
 - **Platform playbooks.** How to write for Instagram and LinkedIn: openings, shapes, what gets shared, and which common claims are unconfirmed.
-- **Make.** Finished Reels and shorts from words alone: moving backgrounds, chat and typing screens, transitions, timed captions, original music and sound effects, all drawn and synthesised by code. Carousels and covers too, in four themes.
+- **Make.** Reels planned before they are made (who would send it, the first frame, the loop, one ask), from words or from your own screenshots with the camera moving in: moving backgrounds, chat and typing screens, transitions, timed captions, original music and sound effects, all drawn and synthesised by code. Carousels and covers too, in four themes.
 - **Edit.** If you give it footage: trim, cut pauses, crop to 9:16, add captions and music.
 - **Hand you what to post.** A page per platform with a Copy button for each text and the files beside it.
 - **Publish for you** on the platforms you connect, through their own APIs.

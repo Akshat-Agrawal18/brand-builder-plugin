@@ -35,11 +35,15 @@ export function svgAt(scene, time, { width, height, background, duration, leavin
     let dy = 0;
     let entering = false;
     const anim = element.anim;
+    let scale = 1;
     if (anim && !element.static) {
       const p = clamp((time - anim.at) / anim.dur);
       if (p <= 0) return;
       entering = p < 1;
-      if (anim.kind === 'mask') dy = (1 - outQuint(p)) * anim.dist;
+      if (anim.kind === 'pop') {
+        opacity = clamp(p * 3);
+        scale = 1 + 0.45 * (1 - outQuint(p));
+      } else if (anim.kind === 'mask') dy = (1 - outQuint(p)) * anim.dist;
       else {
         opacity = outCubic(p);
         if (anim.kind === 'rise') dy = (1 - outQuint(p)) * anim.dist;
@@ -68,6 +72,7 @@ export function svgAt(scene, time, { width, height, background, duration, leavin
         .join('');
     }
     if (dy || opacity < 1) shape = `<g transform="translate(0 ${n(dy)})" opacity="${n(opacity)}">${shape}</g>`;
+    if (scale !== 1) shape = `<g transform="translate(${n(anim.cx)} ${n(anim.cy)}) scale(${scale.toFixed(4)}) translate(${n(-anim.cx)} ${n(-anim.cy)})">${shape}</g>`;
     if (element.clip && entering) {
       const c = element.clip;
       defs.push(`<clipPath id="c${i}"><rect x="${n(c.x)}" y="${n(c.y)}" width="${n(c.w)}" height="${n(c.h)}"/></clipPath>`);

@@ -79,6 +79,8 @@ const EFFECTS = {
     let last = 0;
     return [0.022, (t, noise) => { const high = noise - last; last = noise; return 0.09 * Math.exp(-260 * t) * high; }];
   },
+  hit: () => [0.5, (t, noise) => 0.55 * Math.exp(-10 * t) * Math.sin(2 * Math.PI * (52 * t + 3 * (1 - Math.exp(-28 * t)))) + 0.1 * Math.exp(-90 * t) * noise],
+  tap: () => [0.07, (t) => 0.3 * Math.exp(-70 * t) * Math.sin(2 * Math.PI * 950 * t)],
   ding: () => [0.7, (t) => 0.16 * Math.exp(-6 * t) * Math.min(1, t * 300) * (Math.sin(2 * Math.PI * 1318.5 * t) + 0.5 * Math.sin(2 * Math.PI * 1975.5 * t))],
 };
 

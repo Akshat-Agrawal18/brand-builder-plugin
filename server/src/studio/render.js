@@ -11,7 +11,7 @@ import { FORMATS } from './spec.js';
 
 export const FPS = 30;
 export const FADE = 0.4;
-const JOINS = { fade: 'fade', slide: 'smoothup', zoom: 'zoomin' };
+const JOINS = { fade: 'fade', slide: 'smoothup' };
 export const MAX_SECONDS = 180;
 // The first frame doubles as the cover, so the opening scene starts with its headline already arriving.
 const HOOK = 0.95;
@@ -116,7 +116,9 @@ function* frames({ layout, theme, size, duration, leaving, background, chunks, p
     const time = i / FPS;
     // Drawn frames drift towards the viewer (or away), so nothing ever sits quite still.
     const drift = 0.045 * (time / duration);
-    const push = layout.background && !layout.window && motion !== 'none' ? (motion === 'zoom_out' ? 1.045 - drift : 1 + drift) : 1;
+    // The very first frame arrives with a punch, so the opening is already moving.
+    const punch = lead && time < 0.5 ? 0.08 * (1 - time / 0.5) ** 3 : 0;
+    const push = layout.background && !layout.window && motion !== 'none' ? (motion === 'zoom_out' ? 1.045 - drift : 1 + drift) + punch : 1;
     let scene = { ...still, push };
     const chunk = chunks?.find((c) => time >= c.from && time < c.to);
     if (chunk) scene = { ...scene, elements: [...still.elements, ...captionElements(chunk, time, theme, size)] };
@@ -149,6 +151,19 @@ async function renderClip(ff, { layout, scene, media, plan, theme, size, leaving
   const moving = !layout.window && scene.motion !== 'none';
   const art = frames({ layout, theme, size, duration, leaving, chunks, progress, lead, motion: scene.motion, background: layout.window || moving ? null : layout.background });
   const tail = ['-map', '[v]', '-map', '1:a', ...VIDEO, '-r', String(FPS), '-c:a', 'pcm_s16le', '-frames:v', String(count), '-t', String(duration), out];
+  if (layout.camera) {
+    const { x, y, w, h } = windowOf(layout);
+    const [ax, ay, aw, ah] = layout.area;
+    const { zoom, x: fx, y: fy, start, length } = layout.camera;
+    const still = scene.motion === 'none';
+    // Eased from nought to one: over the move to the marked spot, or slowly over the whole scene.
+    const share = still ? '0' : length ? `clip((on-${((start - lead) * FPS).toFixed(1)})/${(length * FPS).toFixed(1)},0,1)` : `on/${count}`;
+    const eased = `st(0,${share});st(1,ld(0)*ld(0)*(3-2*ld(0)))`;
+    const move = `${eased};`;
+    const chain = `[2:v]crop=iw*${aw}:ih*${ah}:iw*${ax}:ih*${ay},scale=${w * 3}:${h * 3}:flags=lanczos,zoompan=z='${move}1+${(zoom - 1).toFixed(3)}*ld(1)':x='${move}iw*(0.5+${(fx - 0.5).toFixed(4)}*ld(1))-iw/zoom/2':y='${move}ih*(0.5+${(fy - 0.5).toFixed(4)}*ld(1))-ih/zoom/2':d=${count}:s=${w}x${h}:fps=${FPS},format=rgb24[m]`;
+    const filter = `${backdrop(layout, size, duration, progress.from)};${chain};[bg][m]overlay=${x}:${y}:format=rgb:eof_action=repeat[under];[under][0:v]overlay=0:0:format=rgb:alpha=premultiplied:eof_action=repeat,${TO_VIDEO}[v]`;
+    return ff.pipe([...raw(width, height), ...sound, ...input(media.path), '-filter_complex', filter, ...tail], art);
+  }
   if (moving) {
     const filter = `${backdrop(layout, size, duration, progress.from)};[bg][0:v]overlay=0:0:format=rgb:alpha=premultiplied,${TO_VIDEO}[v]`;
     return ff.pipe([...raw(width, height), ...sound, '-filter_complex', filter, ...tail], art);
@@ -256,6 +271,20 @@ async function finish(ff, { joined, length, talking, music, voice, effects, dir,
   ]);
 }
 
+// What the Instagram research asks of a Reel that can be checked from the scenes.
+export function playbook(spec, seconds) {
+  if (spec.format !== 'vertical') return [];
+  const notes = [];
+  const first = spec.scenes[0];
+  const title = clean(first.headline || first.number || '');
+  if (!title) notes.push('Reel check: frame one has no title. Put the stake on screen from the first frame.');
+  else if (title.replaceAll('*', '').split(/\s+/).length > 9) notes.push('Reel check: the opening title is over 9 words. Cut it so it reads in a second.');
+  if (seconds > 60) notes.push(`Reel check: ${Math.round(seconds)} s is long. 20-40 s suits a series part.`);
+  if (spec.scenes.at(-1).layout === 'end') notes.push('Reel check: it ends on a goodbye card. End on a line that leads back into frame one.');
+  if (spec.scenes.length > 1 && spec.scenes.some((s, i) => !s.headline && !s.say && !s.number && !s.items?.length && i)) notes.push('Reel check: a scene says nothing with the sound off.');
+  return notes;
+}
+
 /**
  * media(id) resolves a media_id to { path, kind } for this person.
  * transcribe(wav) returns timed words, or throws with advice.
@@ -285,7 +314,7 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
   // Lay every scene out first, so a text that does not fit is reported before any slow work.
   spec.scenes.forEach((scene, i) => {
     try {
-      layouts.push(compose(scene, theme, size, { handle: style.handle, series: style.series, media: sources[i]?.kind }));
+      layouts.push(compose(scene, theme, size, { handle: style.handle, series: style.series, media: sources[i]?.kind, source: sources[i] }));
     } catch (error) {
       throw new Error(`Scene ${i + 1}: ${error.message}`);
     }
@@ -295,7 +324,7 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
   let total = 0;
   for (const [i, scene] of spec.scenes.entries()) {
     progress?.(`sound for scene ${i + 1} of ${spec.scenes.length}`);
-    const needed = (layouts[i].settled || 0) - (i === 0 ? HOOK : 0) + 1;
+    const needed = (layouts[i].settled || 0) - (i === 0 ? HOOK : 0) + (layouts[i].camera ? 1.4 : 1);
     plans.push(await prepareScene(ff, scene, sources[i], dir, i, needed));
     total += plans[i].duration - (fade && i ? FADE : 0);
     if (total > MAX_SECONDS) throw new Error(`That is over ${MAX_SECONDS / 60} minutes. Make a shorter video.`);
@@ -316,7 +345,7 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
     }
     talking ||= plan.speech;
     const out = path.join(dir, `clip${i}.mkv`);
-    if (i) events.push({ kind: 'whoosh', at: offset - 0.08 });
+    events.push(i ? { kind: 'whoosh', at: offset - 0.08 } : { kind: 'hit', at: 0 });
     for (const s of layouts[i].sounds || []) {
       const at = s.at - (i === 0 ? HOOK : 0);
       if (at >= 0 && at < plan.duration) events.push({ kind: s.kind, at: offset + at });
@@ -369,7 +398,7 @@ export async function renderVideo({ ff, spec, dir, media, transcribe, look = {},
     at += d - (fade ? FADE : 0);
     return moment;
   });
-  return { file: out, seconds: length, width, height, moments, notes };
+  return { file: out, seconds: length, width, height, moments, notes: [...notes, ...playbook(spec, length)] };
 }
 
 export async function renderImages({ ff, spec, dir, media, look = {} }) {
@@ -385,6 +414,7 @@ export async function renderImages({ ff, spec, dir, media, look = {} }) {
     const source = slide.media_id ? media(slide.media_id) : null;
     if (source && source.kind !== 'image') throw new Error(`Slide ${i + 1}: only a photo can go in a still image.`);
     try {
+      if (slide.layout === 'screen') throw new Error(`Slide ${i + 1}: "screen" is for video. Use "photo" for a still.`);
       return { layout: compose({ ...slide, say: undefined }, theme, size, { index: i, count, handle: style.handle, series: style.series, media: source?.kind }), source, slide };
     } catch (error) {
       throw new Error(`Slide ${i + 1}: ${error.message}`);

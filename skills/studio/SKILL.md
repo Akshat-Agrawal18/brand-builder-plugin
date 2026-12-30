@@ -20,14 +20,32 @@ You make every visual yourself, in code. Never ask them to film, record a voice 
 - Numbers, quotes and names must be real and theirs or sourced.
 - Never the same layout twice running. `flood` once, on the line that matters most.
 
+## Plan every Reel before rendering
+
+Write these down, show them with the preview, then render:
+
+1. **Goal:** followers for the person, or users for one of their public products. One of the two.
+2. **Sent to whom:** the one friend who would get it, and why: "this is us", a warning that saves money or time, proof that surprises, or a useful checklist. No answer, no Reel.
+3. **Frame one:** title of 9 words or fewer stating the stake, over the most striking real thing (their screenshot). No greeting or logo.
+4. **Beats:** a new picture every 2-4 s, a turn near a third and again near two thirds (`swap`, a new `screen`). No dead air.
+5. **Loop:** the last line leads back into frame one. No goodbye card.
+6. **Ask:** one only, "send this to..." or "link in bio".
+7. **Caption:** the topic in plain search words, then 3-5 hashtags.
+8. **Series:** `kicker` "Part 1 of 5", same look on every part, parts of 20-40 s.
+9. **Prediction:** one thing changed, and the skip rate and shares per reach they expect. Read it after 72 h.
+
+Fix any "Reel check" note in the result before showing it.
+
+For a product, show the product: `add_media` their screenshots, then `screen` scenes. `area` [x,y,w,h] picks a roughly square part so text is readable on a phone, `tap` [x,y] zooms in and circles a spot (shares of the whole screenshot, 0-1). `swap` crosses out the old (`items[0]`) and lands the new (`items[1]`). Screenshots must be real and hold nothing private.
+
 ## A complete reel from words alone
 
 No footage needed. Make every reel finished:
 
 - Mix the screens: `chat` (a conversation typing itself; `items` alternate, the asker first), `terminal` (`items`; lines starting `$ ` type key by key), `number` (counts up), `list`, `cover`, `end`. A screen shows an example, so never invent a customer's message, a result or a figure.
 - Give each scene `say`: one or two short sentences, shown word by word as captions. There is no spoken voice, so never tell them there is.
-- `transition: "slide"` or `"zoom"`, and `music.style`. Sound effects, moving backgrounds and a slow camera push come by default.
-- Only these screens are drawn. No filmed people or places.
+- `transition: "slide"` and `music.style`. Sound effects, moving backgrounds and a slow camera push come by default.
+- Drawn screens are examples; `screen` shows their real ones. No filmed people or places.
 
 ## Shapes
 

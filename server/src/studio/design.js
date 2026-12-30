@@ -5,7 +5,7 @@ import { contrast, flood } from './themes.js';
  * Layouts. One grid, one focal point, one accent. Motion follows reading order:
  * the headline leads, everything else supports, rules only fade.
  */
-export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'chat', 'terminal', 'photo', 'footage', 'end'];
+export const LAYOUTS = ['cover', 'statement', 'number', 'list', 'quote', 'chat', 'terminal', 'swap', 'screen', 'photo', 'footage', 'end'];
 const LIGHT = '#F6F4EF';
 
 export function grid(width, height) {
@@ -61,7 +61,7 @@ const rect = (x, y, w, h, fill, anim = { kind: 'fade', at: 0, dur: 0.4 }, extra 
 const mask = (at) => ({ kind: 'mask', at, dur: 0.78 });
 const rise = (at, g, dist = 22) => ({ kind: 'rise', at, dur: 0.6, dist: dist * g.u });
 const fade = (at) => ({ kind: 'fade', at, dur: 0.45 });
-const lastStart = (elements) => Math.max(0, ...elements.map((e) => e.anim.at));
+const lastStart = (elements) => Math.max(0, ...elements.map((e) => e.anim?.at ?? 0));
 
 // Stacks blocks with gaps and places the group at a share of the free height (0.5 is dead centre).
 function place(parts, top, bottom, share) {
@@ -337,6 +337,44 @@ const build = {
     return place(parts, g.top, g.bottom, 0.45);
   },
 
+  // Old against new: the old one is crossed out, the new one lands on it.
+  swap(spec, t, theme, g, c) {
+    const [was, now] = (spec.items || []).map(clean);
+    if (!was || !now) throw new Error('The "swap" layout needs two items: what it was, then what it is now.');
+    const parts = column({ kicker: spec.kicker, headline: spec.headline }, t, theme, g, { ...c, max: 110, min: 52, maxLines: 3 });
+    if (parts.length) parts.at(-1).gap = 90 * g.u;
+    const old = t.display(was, 150, 64, g.w, 2);
+    parts.push({
+      height: old.height,
+      gap: 70 * g.u,
+      build: (y) => {
+        const options = { x: g.x, top: y, fill: c.muted };
+        const strikes = setBlock(old, options).map((line) => {
+          const box = { x: line.left - 14 * g.u, y: line.baseline - old.size * 0.3, w: line.width + 28 * g.u, h: 14 * g.u, r: 7 * g.u, fill: c.accent };
+          return { rect: box, sound: { kind: 'whoosh', at: 0.8 }, end: 1.15, live: (time) => ({ rect: { ...box, w: box.w * Math.min(1, Math.max(0, (time - 0.85) / 0.3)) } }) };
+        });
+        return [...lines(old, options, mask(0.1)), ...strikes];
+      },
+    });
+    // One line if it can be: the new one should land in a single blow.
+    let next;
+    try { next = t.display(now, 300, 130, g.w, 1); } catch { next = t.display(now, 260, 100, g.w, 2); }
+    parts.push({
+      height: next.height,
+      gap: next.size * 0.3 + 40 * g.u,
+      build: (y) => setBlock(next, { x: g.x, top: y, fill: c.accent }).map((line, i) => ({
+        paths: line.paths,
+        anim: { kind: 'pop', at: 1.4 + i * 0.08, dur: 0.45, cx: line.left + line.width / 2, cy: line.baseline - next.size * 0.34 },
+        sound: i ? undefined : { kind: 'hit', at: 1.4 },
+      })),
+    });
+    if (clean(spec.body)) {
+      const small = t.body(clean(spec.body), 36, g.w, 3);
+      parts.push({ height: small.height, gap: 0, build: (y) => lines(small, { x: g.x, top: y, fill: c.muted }, fade(1.9)) });
+    }
+    return place(parts, g.top, g.bottom, 0.45);
+  },
+
   end(spec, t, theme, g, c) {
     const width = g.wide ? g.w * 0.8 : g.w;
     const parts = column({ kicker: spec.kicker, headline: spec.headline, body: spec.body }, t, theme, g, { ...c, width, max: 168, min: 68, maxLines: 4 });
@@ -407,14 +445,15 @@ function counting(figure, block, options) {
  * One scene or slide.
  * Returns { elements, window, scrim }: window is where the person's photo or footage shows.
  */
-export function compose(spec, base, size, { index = 0, count = 1, handle, series, media } = {}) {
+export function compose(spec, base, size, { index = 0, count = 1, handle, series, media, source } = {}) {
   const g = grid(size.width, size.height);
   // Captions need their own strip, so the frame's content ends above it.
   if (spec.say) g.bottom = Math.min(g.bottom, size.height * (g.tall ? 0.69 : 0.79) - 130 * g.u);
   const theme = spec.flood && !media ? flood(base) : base;
   const layout = spec.layout || (media === 'video' ? 'footage' : media === 'image' ? 'photo' : spec.items?.length ? 'list' : spec.number ? 'number' : 'statement');
-  if ((layout === 'photo' || layout === 'footage') && !media) throw new Error(`The "${layout}" layout needs a photo or video (media_id).`);
-  if (media && layout !== 'photo' && layout !== 'footage') throw new Error(`A photo or video can only go in the "photo" or "footage" layout, not "${layout}".`);
+  if (['photo', 'footage', 'screen'].includes(layout) && !media) throw new Error(`The "${layout}" layout needs a photo or video (media_id).`);
+  if (media && !['photo', 'footage', 'screen'].includes(layout)) throw new Error(`A photo or video can only go in the "photo", "screen" or "footage" layout, not "${layout}".`);
+  if (layout === 'screen' && (media !== 'image' || !source?.width)) throw new Error('The "screen" layout takes a screenshot (a picture).');
   const t = type(theme, g);
   const colours = { ink: theme.ink, muted: theme.muted, accent: theme.accent, handle, count };
   const full = { x: 0, y: 0, w: g.width, h: g.height };
@@ -448,6 +487,8 @@ export function compose(spec, base, size, { index = 0, count = 1, handle, series
   const head = runningHead(g, theme.ink, theme.muted, { handle: layout === 'end' ? '' : handle, series, index, count });
   const tail = count > 1 && index < count - 1 ? swipe(g, theme.ink) : [];
 
+  if (layout === 'screen') return screen(spec, t, theme, g, { ...colours, source, head });
+
   if (layout === 'photo') {
     const area = tail.length ? g.bottom - 84 * g.u : g.bottom;
     const textWidth = g.wide ? g.width * 0.42 - g.side : g.w;
@@ -470,6 +511,60 @@ export function compose(spec, base, size, { index = 0, count = 1, handle, series
   const settled = Math.max(0, ...elements.map((e) => e.end ?? (e.anim ? e.anim.at + e.anim.dur : 0)));
   const sounds = elements.flatMap((e) => (e.sound ? [e.sound] : []));
   return { layout, elements, window: null, shade: false, background: theme.background, glow: theme.accent, settled, sounds };
+}
+
+// A real screenshot in a window. The camera moves in on the spot that matters and marks it.
+function screen(spec, t, theme, g, c) {
+  const side = 56 * g.u;
+  const bar = 62 * g.u;
+  const gap = 76 * g.u;
+  const parts = column({ kicker: spec.kicker, headline: spec.headline }, t, theme, g, { ...c, max: 118, min: 56, maxLines: 3 });
+  const text = parts.length ? parts.reduce((s, p) => s + p.height + p.gap, 0) - parts.at(-1).gap : 0;
+  const [ax, ay, aw, ah] = spec.area || [0, 0, 1, 1];
+  if (!(aw > 0.05 && ah > 0.05 && ax + aw <= 1.001 && ay + ah <= 1.001)) throw new Error('area is [x, y, width, height] as shares of the screenshot, inside it.');
+  const ratio = (aw * c.source.width) / (ah * c.source.height);
+  const top = g.top - 24 * g.u;
+  const room = g.bottom - top - text - gap - bar;
+  let w = g.width - side * 2;
+  let h = w / ratio;
+  if (h > room) { h = room; w = h * ratio; }
+  const even = (v) => Math.floor(v / 2) * 2;
+  [w, h] = [even(w), even(h)];
+  if (w < 200 || h < 200) throw new Error('This screenshot is too small on screen. Set area to the part that matters, or shorten the text.');
+  const y0 = top + Math.max(0, g.bottom - top - (text + gap + bar + h)) * 0.4;
+  const x = even((g.width - w) / 2);
+  const y = even(y0 + text + gap + bar);
+  const frame = [
+    { rect: { x, y: y - bar, w, h: bar, r: 22 * g.u, fill: '#E7E4DD' }, static: true },
+    { rect: { x, y: y - bar / 2, w, h: bar / 2, fill: '#E7E4DD' }, static: true },
+    ...['#FF5F57', '#FEBC2E', '#28C840'].map((fill, i) => ({ rect: { x: x + (26 + i * 34) * g.u, y: y - bar / 2 - 9 * g.u, w: 18 * g.u, h: 18 * g.u, r: 9 * g.u, fill }, static: true })),
+    { paths: [{ d: `M${x} ${y}h${w}v${h}h${-w}z`, stroke: '#E7E4DD', width: 4 * g.u }], static: true },
+  ];
+  // Where the camera ends up, as a share of the part shown.
+  const tap = spec.tap && [(spec.tap[0] - ax) / aw, (spec.tap[1] - ay) / ah];
+  if (tap && !tap.every((v) => v >= 0 && v <= 1)) throw new Error('tap is [x, y] as shares of the screenshot, inside area.');
+  const camera = tap ? { zoom: 1.18, x: tap[0], y: tap[1], start: 0.6, length: 1.6 } : { zoom: 1.08, x: 0.5, y: 0.5, start: 0, length: 0 };
+  const marks = [];
+  if (tap) {
+    const at = camera.start + camera.length + 0.15;
+    const [left, up] = tap.map((v) => Math.min(Math.max(v - 0.5 / camera.zoom, 0), 1 - 1 / camera.zoom));
+    const cx = x + (tap[0] - left) * camera.zoom * w;
+    const cy = y + (tap[1] - up) * camera.zoom * h;
+    const lit = contrast(theme.accent, '#FFFFFF') >= 2.5 ? theme.accent : '#FF4D2E';
+    const circle = (r) => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+    marks.push({
+      end: at + 0.5,
+      sound: { kind: 'tap', at },
+      live: (time) => {
+        if (time < at) return { paths: [] };
+        const beat = ((time - at) % 0.9) / 0.9;
+        return { paths: [{ d: circle(34 * g.u), stroke: '#14140F', width: 14 * g.u }, { d: circle(34 * g.u), stroke: lit, width: 8 * g.u }, ...(beat < 0.7 ? [{ d: circle((34 + beat * 70) * g.u), stroke: lit, width: 5 * g.u * (1 - beat) }] : [])] };
+      },
+    });
+  }
+  const elements = [...c.head, ...place(parts, y0, y0 + text, 0), ...frame, ...marks];
+  const settled = Math.max(0, ...elements.map((e) => e.end ?? (e.anim ? e.anim.at + e.anim.dur : 0)));
+  return { layout: 'screen', elements, window: { x, y, w, h }, area: [ax, ay, aw, ah], camera, shade: false, background: theme.background, glow: theme.accent, settled, sounds: marks.map((m) => m.sound) };
 }
 
 // Speech captions: a few words at a time on a dark plate, the spoken word picked out.

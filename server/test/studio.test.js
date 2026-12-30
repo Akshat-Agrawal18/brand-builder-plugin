@@ -14,7 +14,7 @@ import { fit } from '../src/studio/type.js';
 import { contrast, flood, palette, THEMES } from '../src/studio/themes.js';
 import { captionChunks, compose } from '../src/studio/design.js';
 import { makeEffects } from '../src/studio/music.js';
-import { speakingParts, wordsFromLines } from '../src/studio/render.js';
+import { playbook, speakingParts, wordsFromLines } from '../src/studio/render.js';
 import { tmpDir } from './helpers.js';
 
 const hasFfmpeg = (() => { try { execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' }); return true; } catch { return false; } })();
@@ -81,6 +81,26 @@ test('drawn screens time their own sounds, and captions keep a strip of their ow
   assert.deepEqual(counting.live(60), {});
   const wav = makeEffects([{ kind: 'pop', at: 0.5 }, { kind: 'whoosh', at: -0.1 }, { kind: 'ding', at: 0.9 }], 1);
   assert.equal(wav.length, 44 + 44100 * 2);
+});
+
+test('a screenshot scene keeps its window in the frame and marks the spot; old is crossed out for new', () => {
+  const theme = palette('ink');
+  const size = { width: 1080, height: 1920 };
+  const shot = { media: 'image', source: { width: 1240, height: 820 } };
+  const scene = compose({ layout: 'screen', headline: 'Pick *one*', area: [0.2, 0.2, 0.6, 0.7], tap: [0.6, 0.7] }, theme, size, shot);
+  const { x, y, w, h } = scene.window;
+  assert.ok(x >= 0 && y > 0 && x + w <= size.width && y + h <= size.height);
+  assert.deepEqual(scene.sounds.map((s) => s.kind), ['tap']);
+  const mark = scene.elements.find((e) => e.live);
+  assert.equal(mark.live(0).paths.length, 0);
+  assert.ok(mark.live(scene.settled).paths.length >= 2);
+  assert.throws(() => compose({ layout: 'screen', tap: [0.05, 0.05], area: [0.5, 0.5, 0.5, 0.5] }, theme, size, shot), /inside area/);
+  assert.throws(() => compose({ layout: 'screen' }, theme, size), /needs a photo/);
+  const swap = compose({ layout: 'swap', headline: 'Now', items: ['$20 a month', 'Free app'] }, theme, size);
+  assert.deepEqual(swap.sounds.map((s) => s.kind), ['whoosh', 'hit']);
+  assert.throws(() => compose({ layout: 'swap', items: ['one'] }, theme, size), /two items/);
+  assert.equal(playbook({ format: 'vertical', scenes: [{ layout: 'cover', headline: 'Short stake' }] }, 20).length, 0);
+  assert.equal(playbook({ format: 'vertical', scenes: [{}, { layout: 'end', headline: 'Bye' }] }, 90).length, 3);
 });
 
 test('pauses, caption timing and sound files', () => {
@@ -169,12 +189,16 @@ test('footage is cut at the pauses, captioned, scored and saved as a social-read
 });
 
 test('a reel is drawn from words alone: typed and chat screens, captions, sound and a new transition', { skip: !hasFfmpeg && 'ffmpeg is not installed' }, async () => {
-  const { client, call } = await session();
+  const { dataDir, client, call } = await session();
+  const shot = path.join(dataDir, 'shot.png');
+  ff('-f', 'lavfi', '-i', 'testsrc2=s=1200x900:d=1', '-frames:v', '1', shot);
+  const added = await call('add_media', { path: shot });
   const made = await call('make_media', {
-    kind: 'video', transition: 'zoom',
+    kind: 'video', transition: 'slide',
     scenes: [
       { layout: 'terminal', items: ['$ make it', 'Done'], say: 'One line.' },
       { layout: 'chat', items: ['Hi', 'Hello'], say: 'Then ask.' },
+      { layout: 'screen', media_id: added.data.media_id, headline: 'See it', tap: [0.5, 0.5] },
     ],
   });
   assert.equal(made.error, null);
@@ -191,7 +215,8 @@ test('the tools stay cheap to carry and still refuse what they refused', async (
   // Sent to the model on every turn: a change that grows it past this needs a reason.
   // 0.6.0 raised it from 9500 for log_results, trial reels, collaborators and document posts.
   const size = client.getInstructions().length + JSON.stringify(tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))).length;
-  assert.ok(size < 10200, `tools and instructions are ${size} characters`);
+  // 0.8.0 raised it from 10200 for drawn screens, screenshot scenes and captions from a scene's words.
+  assert.ok(size < 10500, `tools and instructions are ${size} characters`);
   for (const [args, problem] of [
     [{ kind: 'images', scenes: Array(11).fill({ headline: 'x' }) }, /scenes/],
     [{ kind: 'video', scenes: [{ headline: 'x'.repeat(221) }] }, /scenes\.0\.headline/],

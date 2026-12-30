@@ -35,6 +35,12 @@ Connected (through Facebook Login), the plugin posts reels and video stories fro
 - **Collaborators** (`options.collaborators`): the post shows on both profiles. Only people who already agreed.
 - **AI label:** `syntheticMedia` sets Instagram's own label. Unlabelled realistic AI media can lose recommendations.
 
+## Weekly loop
+
+- Judge a Reel after 72 hours: follows, shares ÷ reach, skip rate.
+- High skip, good shares: keep the body, try new openings as trial reels. Low skip, few shares: rewrite the ending. Both bad: drop the idea.
+- A post far above their usual: make the follow-up within two days.
+
 ## Keep
 
 - Mostly their own material. No reposts, and no other app's watermark.
