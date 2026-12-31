@@ -49,7 +49,7 @@ export async function call(config, url, { method = 'GET', token, headers = {}, j
   return expect === 'response' ? { data, headers: response.headers, status: response.status } : data;
 }
 
-export const scrub = (text) => text.replace(/(access_token|client_secret|refresh_token|Bearer)([=\s:"]+)[A-Za-z0-9._~+/-]{8,}/gi, '$1$2[hidden]');
+export const scrub = (text) => text.replace(/(access_token|client_secret|refresh_token|accessJwt|refreshJwt|api_?key|password|Bearer)([=\s:"]+)[A-Za-z0-9._~+/-]{8,}/gi, '$1$2[hidden]');
 
 const dropEmpty = (object) => Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined && v !== null && v !== ''));
 
